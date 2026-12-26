@@ -119,7 +119,7 @@ split = [
 [macros.insert]
 "jj" = "<Esc>"
 
-[macros."normal|visual"]
+[macros."normal|select"]
 "V" = "<C-W>m"
 
 # Map command aliases to to other commands:

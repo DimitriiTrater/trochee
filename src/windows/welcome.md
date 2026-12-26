@@ -1,12 +1,21 @@
 # Welcome to Trochee!
 
-## Useful Keybindings
+Type `:chats` and press `Enter`. Choose a chat with `j`/`k` and press `Enter`.
 
-- `<Enter>` will send a typed message
-- `^V^J` can be used in Insert mode to enter a newline without submitting
-- `O`/`o` can be used to insert blank lines before and after the cursor line
-- `^Wm` can be used to toggle whether the message bar or scrollback is selected
-- `^Wz` can be used to toggle whether the current window takes up the full screen
+## Helix-style editing
+
+- `i` starts typing. `Enter` sends, `Ctrl-J` or `Shift-Enter` adds a line.
+- `Esc` returns to Normal mode. Select first, then act: `wd` deletes a word.
+- `x` selects a line, `%` the whole draft. `d` deletes, `c` changes, `y` copies.
+- `v` extends a selection as you move. `Esc` keeps it; `;` collapses it.
+- `C` adds a cursor below, `,` keeps only the primary cursor.
+- `s` selects regex matches. `u` undoes an edit and `U` redoes it.
+
+## Getting around
+
+- `Ctrl-W m` switches between the draft and the timeline. Try `vkk` then `y` to copy three messages.
+- `gg` and `ge` jump to the beginning and end. `/` searches, `n` repeats.
+- `gn` and `gp` switch tabs. `Ctrl-W z` toggles full screen for the current window.
 
 ## Room Commands
 

@@ -8,11 +8,11 @@
 </div>
 
 Trochee is an independent fork of [iamb](https://github.com/ulyssa/iamb).
-It keeps iamb's Vim-style editing, split windows, encrypted messaging, threads,
-spaces, image previews and multiple profiles. You can start a voice call in a
-direct chat and keep talking while you switch tabs.
+It combines Helix-style editing with split windows, encrypted messaging,
+threads, spaces, image previews and multiple profiles. You can start a voice
+call in a direct chat and keep talking while you switch tabs.
 
-**Status: alpha.** Helix-style selection-first editing is planned. See the
+**Status: alpha.** See the
 [roadmap](#roadmap) and [report issues here](https://github.com/DimitriiTrater/trochee/issues).
 
 ## Build and run
@@ -54,10 +54,15 @@ cp -i "$cfg/iamb/config.toml" "$cfg/trochee/config.toml"
 Review custom `dirs` paths so the two clients use separate databases. Copy
 any included configuration files or custom themes you need. Existing `iamb://`
 window URLs are accepted. Sign in and verify Trochee as a new Matrix device.
+Review any editing macros: `visual` still works as an alias for `select`.
+Move `operator-pending` mappings to `normal` or `select` and rewrite their
+key sequences to select text first.
 
 ## Quick start
 
-Press `Esc` to return to normal mode. Type a command and press `Enter`.
+Type `:chats` and press `Enter`. Move with `j`/`k` and press `Enter` to
+open a chat. Press `i` to write a message, `Ctrl-J` to add a line, and
+`Enter` to send. `Esc` returns to Normal mode.
 
 | Command | Action |
 | --- | --- |
@@ -69,6 +74,28 @@ Press `Esc` to return to normal mode. Type a command and press `Enter`.
 | `:call mute` / `:call unmute` | Control your microphone |
 | `:call hangup` | End a call from any tab |
 | `:welcome` | Show keyboard shortcuts and common commands |
+
+### Editing and navigation
+
+Select first, then act. With the cursor on the first letter of `one two three`,
+`wd` deletes `one `, `2wd` deletes `two `, and `v2wd` deletes both words.
+
+| Keys | Action |
+| --- | --- |
+| `w` / `b` / `e` | Select to the next word start, previous word start or word end |
+| `x` / `%` / `miw` | Select a line, the whole draft or the word under the cursor |
+| `v` / `Esc` / `;` | Extend the selection, stop extending, or collapse to the cursor |
+| `d` / `c` / `y` | Delete, change or copy the selection |
+| `p` / `P` / `R` | Paste after, before or over the selection |
+| `u` / `U` | Undo or redo |
+| `C` / `,` | Copy the selection to the line below or keep just the primary cursor |
+| `s` / `S` | Select matches or split the selection by a regular expression |
+| `/` / `?` / `n` / `N` | Search forward or backward, then repeat or reverse the search |
+| `gg` / `ge` | Jump to the beginning or end |
+| `Ctrl-W m` | Toggle between the draft and the timeline; use `v` then `k` or `j` and `y` to copy several messages |
+| `Ctrl-W z` / `gn` / `gp` | Zoom the window, switch to the next or previous tab |
+
+### Audio calls
 
 Calls use classic Matrix VoIP (`m.call.*`), WebRTC and Opus. Both clients need
 to support this protocol. MatrixRTC / Element Call conferences use a different
@@ -91,7 +118,6 @@ cargo build --locked --no-default-features --features bundled,desktop
 
 ## Roadmap
 
-- Add Helix-style editing: select a range, then apply an action.
 - Add ringing feedback and audio device selection.
 - Test call interoperability across more Matrix clients and networks.
 

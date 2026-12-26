@@ -571,9 +571,10 @@ impl Application {
                 None
             },
 
-            // Unimplemented.
-            Action::KeywordLookup(_) => {
-                // XXX: implement
+            Action::KeywordLookup(KeywordTarget::Selection) => {
+                if let Some(window) = self.screen.current_window() {
+                    keybindings::selection::search_selection(window, store);
+                }
                 None
             },
 

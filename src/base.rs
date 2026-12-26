@@ -44,7 +44,6 @@ use modalkit::editing::completion::CompletionMap;
 use modalkit::editing::context::EditContext;
 use modalkit::editing::store::Store;
 use modalkit::env::vim::command::{CommandContext, VimCommand, VimCommandMachine};
-use modalkit::env::vim::keybindings::VimMachine;
 use modalkit::errors::UIResult;
 use modalkit::keybindings::SequenceStatus;
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode, percent_encode};
@@ -72,7 +71,7 @@ pub const MATRIX_ID_WORD: WordStyle = WordStyle::CharSet(is_mxid_char);
 ///
 /// Technically "[" and "]" should be here since IPv6 addresses are allowed
 /// in the server name, but in practice that should be uncommon, and people
-/// can just use `gf` and friends in Visual mode instead.
+/// can use `gf` in Select mode instead.
 fn is_mxid_char(c: char) -> bool {
     return c >= 'a' && c <= 'z' ||
         c >= 'A' && c <= 'Z' ||
@@ -932,9 +931,7 @@ impl From<IambAction> for ProgramAction {
 pub type ProgramAction = Action<IambInfo>;
 /// Alias for program context.
 pub type ProgramContext = EditContext;
-/// Alias for program keybindings.
-pub type Keybindings = VimMachine<TerminalKey, IambInfo>;
-/// Alias for a program command.
+/// Retain the colon command language independently of the editing modes.
 pub type ProgramCommand = VimCommand<IambInfo>;
 /// Alias for mapped program commands.
 pub type ProgramCommands = VimCommandMachine<IambInfo>;

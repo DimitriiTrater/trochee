@@ -332,6 +332,8 @@ for details on the format.
 If
 .Sy true
 (the default), pressing enter in insert mode will send the message instead of inserting a linebreak.
+Use Ctrl-J or Shift-Enter for a line break.
+If disabled, press Esc followed by Enter to send.
 .It Sy sort
 Configures how to sort the lists shown in windows like
 .Sy :rooms
@@ -764,11 +766,9 @@ The mode
 .Dq Sy auto
 switches between
 .Dq Sy block
-in normal mode,
+in Normal and Select modes and
 .Dq Sy line
-in insert mode, and
-.Dq Sy underline
-in replace mode.
+in Insert and Command modes.
 Defaults to
 .Dq Sy auto .
 .It Sy enable_extended_keys
@@ -1182,26 +1182,30 @@ mode.
 Map the key sequences in this section in
 .Sy Normal
 mode.
-.It Sy visual , Sy v
-Map the key sequences in this section in
-.Sy Visual
-mode.
-.It Sy select
+.It Sy select , Sy s
 Map the key sequences in this section in
 .Sy Select
 mode.
+The names
+.Sy visual
+and
+.Sy v
+are accepted as aliases.
 .It Sy command , Sy c
 Map the key sequences in this section in
-.Sy Visual
-mode.
-.It Sy operator-pending
-Map the key sequences in this section in
-.Sy "Operator Pending"
+.Sy Command
 mode.
 .El
 .Pp
 Multiple modes can be given together by separating their names with
 .Dq Sy | .
+The
+.Sy operator-pending
+mode is no longer supported.
+Map actions in Normal or Select mode and put the selection before the action,
+for example
+.Sy wd
+to delete a word.
 .Ss Example 1: Use "jj" to exit Insert mode
 .Bd -literal -offset indent
 [macros.insert]
@@ -1209,7 +1213,7 @@ Multiple modes can be given together by separating their names with
 .Ed
 .Ss Example 2: Use "V" for switching between message bar and room history
 .Bd -literal -offset indent
-[macros."normal|visual"]
+[macros."normal|select"]
 "V" = "<C-W>m"
 .Ed
 .Sh DIRECTORIES

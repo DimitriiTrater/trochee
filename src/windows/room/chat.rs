@@ -1,3 +1,4 @@
+// Adapted from iamb.
 //! Window for Matrix rooms
 use std::convert::TryInto;
 use std::ffi::{OsStr, OsString};
@@ -1138,7 +1139,13 @@ impl Editable<ProgramContext, ProgramStore, IambInfo> for ChatState {
         self.typing_notice(act, ctx, store);
 
         // And now we can finally run the editor command.
-        match delegate!(self, w => w.editor_command(act, ctx, store)) {
+        let result = match self.focus {
+            RoomFocus::MessageBar => {
+                crate::keybindings::selection::composer_command(&mut self.tbox, act, ctx, store)
+            },
+            RoomFocus::Scrollback => self.scrollback.editor_command(act, ctx, store),
+        };
+        match result {
             res @ Ok(_) => res,
             Err(EditError::WrongBuffer(IambBufferId::Room(room_id, view, focus)))
                 if room_id == self.room_id &&
@@ -1529,23 +1536,11 @@ fn auto_toggle_focus(
     let is_insert = ctx.get_insert_style().is_some();
 
     match (focus, act) {
-        (f @ RoomFocus::Scrollback, _) if is_insert => {
-            // Insert mode commands should switch focus.
-            if settings.tunables.reply_on_insert &&
-                reply_to.is_none() &&
-                !tbox.get_text().is_empty()
-            {
-                *reply_to = scrollback.get_key(info);
-            }
-            f.toggle();
-            None
-        },
-        (f @ RoomFocus::Scrollback, EditorAction::InsertText(_)) => {
-            // Pasting or otherwise inserting text should switch.
-            if settings.tunables.reply_on_insert &&
-                reply_to.is_none() &&
-                !tbox.get_text().is_empty()
-            {
+        (f @ RoomFocus::Scrollback, _)
+            if is_insert || matches!(act, EditorAction::InsertText(_)) =>
+        {
+            // Entering Insert mode or pasting must not retarget an existing draft.
+            if settings.tunables.reply_on_insert && reply_to.is_none() && tbox.get().is_blank() {
                 *reply_to = scrollback.get_key(info);
             }
             f.toggle();
@@ -1557,7 +1552,7 @@ fn auto_toggle_focus(
                 op,
                 EditTarget::Motion(mov @ MoveType::Line(MoveDir1D::Next), count),
             ),
-        ) if ctx.resolve(op).is_motion() => {
+        ) if ctx.resolve(op).is_motion() && ctx.get_target_shape().is_none() => {
             let count = ctx.resolve(count);
 
             if count > 0 && scrollback.is_latest() {
@@ -1581,7 +1576,7 @@ fn auto_toggle_focus(
                 op,
                 EditTarget::Motion(mov @ MoveType::Line(MoveDir1D::Previous), count),
             ),
-        ) if !is_insert && ctx.resolve(op).is_motion() => {
+        ) if !is_insert && ctx.resolve(op).is_motion() && ctx.get_target_shape().is_none() => {
             let count = ctx.resolve(count);
 
             if count > 0 && tbox.get_cursor().y == 0 {
@@ -1710,6 +1705,46 @@ mod tests {
                 EditTarget::Motion(MoveType::Line($dir), $count.into()),
             )
         };
+    }
+
+    #[tokio::test]
+    async fn select_at_boundary_and_insert_from_history() {
+        let mut store = mock_store().await;
+        let room_id = TEST_ROOM1_ID.clone();
+        let scrollback = ScrollbackState::new(room_id.clone(), None);
+        let id = IambBufferId::Room(room_id, RoomView::Main, RoomFocus::MessageBar);
+        let mut tbox = TextBoxState::new(store.load_buffer(id));
+        let info = crate::tests::mock_room();
+        let settings = &mut store.application.settings;
+        settings.tunables.reply_on_insert = true;
+
+        for (keys, initial, expected, draft, reply) in [
+            ("vk", RoomFocus::MessageBar, RoomFocus::MessageBar, "", false),
+            ("vj", RoomFocus::Scrollback, RoomFocus::Scrollback, "", false),
+            ("i", RoomFocus::Scrollback, RoomFocus::MessageBar, "", true),
+            ("a", RoomFocus::Scrollback, RoomFocus::MessageBar, "draft", false),
+        ] {
+            let mut focus = initial;
+            let mut reply_to = None;
+            tbox.set_text(draft);
+            let mut bindings = crate::keybindings::setup_keybindings(&settings.tunables);
+            for (action, ctx) in bindings.execute_macro(keys, 1).unwrap() {
+                if let Action::Editor(act) = action {
+                    auto_toggle_focus(
+                        &mut focus,
+                        &act,
+                        &ctx,
+                        &scrollback,
+                        &mut tbox,
+                        &mut reply_to,
+                        &info,
+                        settings,
+                    );
+                }
+            }
+            assert_eq!(focus, expected, "{keys}");
+            assert_eq!(reply_to.is_some(), reply, "{keys}");
+        }
     }
 
     #[tokio::test]

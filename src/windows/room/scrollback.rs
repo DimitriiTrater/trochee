@@ -1,3 +1,4 @@
+// Adapted from iamb.
 //! Message scrollback
 use modalkit::actions::{
     CursorAction,
@@ -85,6 +86,9 @@ pub struct ScrollbackState {
     /// The currently selected message in the scrollback.
     cursor: MessageCursor,
 
+    /// Fixed end of a multi-message selection. Never follows incoming messages.
+    anchor: Option<MessageKey>,
+
     /// The cursor position relative to the terminal viewport.
     term_cursor: (u16, u16),
 
@@ -115,6 +119,7 @@ impl ScrollbackState {
             id,
             thread,
             cursor,
+            anchor: None,
             viewctx,
             jumped,
             show_full_on_redraw,
@@ -127,10 +132,12 @@ impl ScrollbackState {
     }
 
     pub fn goto_latest(&mut self) {
+        self.anchor = None;
         self.cursor = MessageCursor::latest();
     }
 
     pub fn goto_message(&mut self, target: MessageKey) {
+        self.anchor = None;
         let mut cursor = MessageCursor::new(target, 0);
         std::mem::swap(&mut cursor, &mut self.cursor);
         self.jumped.push(cursor);
@@ -569,6 +576,7 @@ impl WindowOps<IambInfo> for ScrollbackState {
             id: self.id.clone(),
             thread: self.thread.clone(),
             cursor: self.cursor.clone(),
+            anchor: self.anchor.clone(),
             viewctx: self.viewctx.clone(),
             jumped: self.jumped.clone(),
             show_full_on_redraw: false,
@@ -622,6 +630,12 @@ impl EditorActions<ProgramContext, ProgramStore, IambInfo> for ScrollbackState {
 
         match operation {
             EditAction::Motion => {
+                let extending = ctx.get_target_shape().is_some();
+                if extending {
+                    self.anchor.get_or_insert_with(|| key.clone());
+                } else {
+                    self.anchor = None;
+                }
                 if motion.is_jumping() {
                     self.push_jump();
                 }
@@ -695,6 +709,9 @@ impl EditorActions<ProgramContext, ProgramStore, IambInfo> for ScrollbackState {
                 if let Some(pos) = pos {
                     self.cursor = pos;
                 }
+                if extending && self.is_latest() {
+                    self.cursor = thread.last_key_value().map(|(k, _)| k.clone()).into();
+                }
 
                 self.show_full_on_redraw = true;
 
@@ -702,8 +719,9 @@ impl EditorActions<ProgramContext, ProgramStore, IambInfo> for ScrollbackState {
             },
             EditAction::Yank(reg, style) => {
                 let range = match motion {
-                    EditTarget::CurrentPosition | EditTarget::Selection => {
-                        Some(self._range_to(key.into()))
+                    EditTarget::CurrentPosition => Some(self._range_to(key.into())),
+                    EditTarget::Selection => {
+                        Some(self._range_to(self.anchor.clone().unwrap_or(key).into()))
                     },
                     EditTarget::Boundary(rt, inc, term, count) => {
                         self.range(key, rt, *inc, count, ctx, info).map(|r| {
@@ -835,11 +853,35 @@ impl EditorActions<ProgramContext, ProgramStore, IambInfo> for ScrollbackState {
 
     fn selection_command(
         &mut self,
-        _: &SelectionAction,
-        _: &ProgramContext,
-        _: &mut ProgramStore,
+        act: &SelectionAction,
+        ctx: &ProgramContext,
+        store: &mut ProgramStore,
     ) -> EditResult<EditInfo, IambInfo> {
-        Err(EditError::Failure("Cannot perform selection actions in a list".into()))
+        let info = store.application.rooms.get_or_default(self.room_id.clone());
+        let thread = self.get_thread(info).ok_or_else(no_msgs)?;
+        let key = self.cursor.to_key(thread).ok_or_else(no_msgs)?.clone();
+        match act {
+            SelectionAction::CursorSet(SelectionCursorChange::SwapAnchor) => {
+                if let Some(anchor) = self.anchor.as_mut() {
+                    self.cursor = std::mem::replace(anchor, key).into();
+                }
+            },
+            SelectionAction::Resize(_, EditTarget::Range(RangeType::Buffer, ..)) => {
+                self.anchor = thread.first_key_value().map(|(k, _)| k.clone());
+                self.cursor = thread.last_key_value().map(|(k, _)| k.clone()).into();
+            },
+            SelectionAction::Resize(_, EditTarget::Range(RangeType::Line, _, count)) => {
+                let count = ctx.resolve(count).saturating_sub(usize::from(self.anchor.is_none()));
+                let anchor = self.anchor.take().unwrap_or_else(|| key.clone());
+                let end = key.clone().max(anchor.clone());
+                self.anchor = Some(key.min(anchor));
+                let next = nth_after(end, count, thread);
+                self.cursor = next.to_key(thread).cloned().into();
+            },
+            _ => return Err(EditError::Failure("Select messages with v and j/k".into())),
+        }
+        self.show_full_on_redraw = true;
+        Ok(None)
     }
 
     fn history_command(
@@ -978,6 +1020,7 @@ impl Jumpable<ProgramContext, IambInfo> for ScrollbackState {
                 };
 
                 if len > 0 {
+                    self.anchor = None;
                     self.cursor = pos.clone();
                 }
 
@@ -1385,10 +1428,14 @@ impl StatefulWidget for Scrollback<'_> {
 
         for (key, item) in thread.range(&corner_key..) {
             let sel = key == cursor_key;
+            let selected = sel ||
+                state.anchor.as_ref().is_some_and(|anchor| {
+                    (anchor.min(cursor_key)..=anchor.max(cursor_key)).contains(&key)
+                });
 
             let (txt, mut msg_previews) = item.show_with_preview(
                 prev,
-                foc && sel,
+                foc && selected,
                 state.viewctx.get_width(),
                 info,
                 settings,
@@ -1522,6 +1569,31 @@ mod tests {
 
     use crate::base::Need;
     use crate::tests::*;
+
+    #[tokio::test]
+    async fn yank_selected_messages_in_timeline_order() {
+        let mut store = mock_store().await;
+        let mut scrollback = ScrollbackState::new(TEST_ROOM1_ID.clone(), None);
+        let mut keys = crate::keybindings::setup_keybindings(&store.application.settings.tunables);
+        for (sequence, expected) in [
+            ("v2k<Esc>y", "help\ncharacter\nwrithe\n"),
+            (";y", "help\n"),
+            ("vjy", "help\ncharacter\n"),
+            ("geky", "character\n"),
+            ("gev2kx<Esc>y", "help\ncharacter\nwrithe\n"),
+            ("gg2xy", "helium\nthis\nis\na\nmultiline\nmessage\n"),
+        ] {
+            for (action, ctx) in keys.execute_macro(sequence, 1).unwrap() {
+                if let Action::Editor(act) = action {
+                    scrollback.editor_command(&act, &ctx, &mut store).unwrap();
+                }
+            }
+            assert_eq!(
+                store.registers.get(&Register::Unnamed).unwrap().value.to_string(),
+                expected
+            );
+        }
+    }
 
     #[tokio::test]
     async fn test_search_messages() {

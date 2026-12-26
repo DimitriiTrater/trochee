@@ -22,7 +22,6 @@ use matrix_sdk::ruma::{DeviceId, OwnedDeviceId, owned_server_name};
 use matrix_sdk::{AuthSession, EncryptionState, SessionMeta, SessionTokens};
 use modalkit::crossterm;
 use modalkit::editing::completion::CompletionMap;
-use modalkit::env::vim::VimMode;
 use modalkit::keybindings::InputKey;
 use ratatui_image::FilterType;
 use ratatui_image::picker::ProtocolType;
@@ -31,12 +30,13 @@ use serde::de::Visitor;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::base::{SortColumn, SortFieldRoom, SortFieldSpace, SortFieldUser, SortOrder};
+use crate::keybindings::HelixMode;
 use crate::prelude::*;
 
 pub mod theme;
 
 pub type Aliases = IndexMap<String, String>;
-type Macros = HashMap<VimModes, HashMap<Keys, Keys>>;
+type Macros = HashMap<MacroModes, HashMap<Keys, Keys>>;
 
 macro_rules! usage {
     ( $($args: tt)* ) => {
@@ -388,7 +388,7 @@ macro_rules! deserialize_str_with_visitor {
 }
 
 deserialize_str_with_visitor!(Keys, KeysVisitor);
-deserialize_str_with_visitor!(VimModes, VimModesVisitor);
+deserialize_str_with_visitor!(MacroModes, MacroModesVisitor);
 deserialize_str_with_visitor!(EncryptionIndicatorLocation, EncryptionIndicatorLocationVisitor);
 deserialize_str_with_visitor!(NotifyVia, NotifyViaVisitor);
 deserialize_str_with_visitor!(ProxyUrl, ProxyUrlVisitor);
@@ -401,7 +401,7 @@ impl Visitor<'_> for KeysVisitor {
     type Value = Keys;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("a valid Vim mode (e.g. \"normal\" or \"insert\")")
+        formatter.write_str("a key sequence (e.g. \"jj\" or \"<Esc>\")")
     }
 
     fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
@@ -416,14 +416,14 @@ impl Visitor<'_> for KeysVisitor {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct VimModes(pub Vec<VimMode>);
-pub struct VimModesVisitor;
+pub struct MacroModes(pub Vec<HelixMode>);
+pub struct MacroModesVisitor;
 
-impl Visitor<'_> for VimModesVisitor {
-    type Value = VimModes;
+impl Visitor<'_> for MacroModesVisitor {
+    type Value = MacroModes;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("a valid Vim mode (e.g. \"normal\" or \"insert\")")
+        formatter.write_str("normal, select, insert or command, separated by |")
     }
 
     fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
@@ -434,19 +434,22 @@ impl Visitor<'_> for VimModesVisitor {
 
         for mode in value.split('|') {
             let mode = match mode.to_ascii_lowercase().as_str() {
-                "insert" | "i" => VimMode::Insert,
-                "normal" | "n" => VimMode::Normal,
-                "visual" | "v" => VimMode::Visual,
-                "command" | "c" => VimMode::Command,
-                "select" => VimMode::Select,
-                "operator-pending" => VimMode::OperationPending,
-                _ => return Err(E::custom("Could not parse into a Vim mode")),
+                "insert" | "i" => HelixMode::Insert,
+                "normal" | "n" => HelixMode::Normal,
+                "select" | "s" | "visual" | "v" => HelixMode::Select,
+                "command" | "c" => HelixMode::Command,
+                "operator-pending" => {
+                    return Err(E::custom(
+                        "Helix has no operator-pending mode; map the action in normal or select instead",
+                    ));
+                },
+                _ => return Err(E::custom(format!("Unknown keybinding mode: {mode}"))),
             };
 
             modes.push(mode);
         }
 
-        Ok(VimModes(modes))
+        Ok(MacroModes(modes))
     }
 }
 
@@ -2489,7 +2492,7 @@ time_format = "%"
         let res: Macros = serde_json::from_str("{\"i|c\":{\"jj\":\"<Esc>\"}}").unwrap();
         assert_eq!(res.len(), 1);
 
-        let modes = VimModes(vec![VimMode::Insert, VimMode::Command]);
+        let modes = MacroModes(vec![HelixMode::Insert, HelixMode::Command]);
         let mapped = res.get(&modes).unwrap();
         assert_eq!(mapped.len(), 1);
 
@@ -2500,6 +2503,14 @@ time_format = "%"
         let run = mapped.get(&jj).unwrap();
         let exp = Keys(vec![esc], "<Esc>".into());
         assert_eq!(run, &exp);
+
+        let modes = MacroModes(vec![HelixMode::Normal, HelixMode::Select]);
+        for names in ["normal|select", "n|s", "normal|visual", "n|v"] {
+            let parsed: MacroModes = serde_json::from_value(names.into()).unwrap();
+            assert_eq!(parsed, modes);
+        }
+        let err = serde_json::from_str::<MacroModes>(r#""operator-pending""#).unwrap_err();
+        assert!(err.to_string().contains("normal or select"));
     }
 
     #[test]

@@ -21,7 +21,7 @@
 .Sh DESCRIPTION
 .Nm
 is a client for the Matrix communication protocol.
-It provides a terminal user interface with familiar Vim keybindings, and
+It provides a terminal user interface with Helix-style editing and
 includes support for multiple profiles, threads, spaces, notifications,
 reactions, custom keybindings, and more.
 .Pp
@@ -55,6 +55,98 @@ A matrix uri or matrix.to link to open on startup. Specified at
 .Lk https://spec.matrix.org/latest/appendices/#uris
 .El
 
+.Sh "KEYBOARD CONTROLS"
+In Normal mode, type a command starting with a colon and press Enter.
+For example, use
+.Sy :chats
+to list conversations, move with
+.Sy j
+and
+.Sy k ,
+and press Enter to open a chat.
+.Ss Writing messages
+.Bl -tag -width "Shift-Enter"
+.It Sy i , a
+Enter Insert mode before or after the selection.
+.It Sy I , A
+Insert at the first nonblank character or append to the line.
+.It Sy o , O
+Open a new line below or above the current line.
+.It Sy Enter
+Send the message.
+To insert a line break instead in Insert mode, set
+.Sy send_on_enter
+to false in
+.Xr trochee 5 .
+.It Sy Ctrl-J , Shift-Enter
+Insert a line break in Insert mode.
+.It Sy Ctrl-N , Ctrl-P
+Cycle through completions in Insert mode.
+.It Sy Esc
+Return to Normal mode.
+.El
+.Ss Selecting and editing
+Select text before applying an action.
+For example,
+.Sy wd
+deletes a word and its trailing spaces,
+.Sy 2wd
+deletes the second word and
+.Sy v2wd
+deletes both words.
+.Bl -tag -width "Shift-Enter"
+.It Sy h , j , k , l
+Move left, down, up or right.
+.It Sy gg , ge , gh , gl
+Go to the beginning or end of the buffer or line, respectively.
+.It Sy w , b , e
+Select to the next word start, previous word start or word end.
+Use uppercase letters to treat punctuation as part of a word.
+.It Sy v
+Toggle Select mode, where movement extends the selection.
+Esc leaves the selection in place.
+.It Sy ;
+Collapse each selection to its cursor.
+.It Sy x , %
+Select a whole line or the whole draft.
+Repeat x to add another line.
+.It Sy miw , maw
+Select a word without or with adjacent spaces.
+Replace w with a quote or bracket to select inside or around a pair.
+.It Sy d , c , y
+Delete, change or copy the selection.
+.It Sy p , P , R
+Paste after, before or over the selection.
+Prefix a copy or paste with Space to use the system clipboard.
+.It Sy u , U
+Undo or redo.
+.It Sy C
+Duplicate the selection on the next line.
+Press the comma key to keep only the primary selection.
+.It Sy s , S
+Select matches or split selections by a regular expression.
+For example, press % then s, enter a pattern and press Enter.
+Press c to change all matches together.
+.It Sy / No or Sy \&?
+Search forward or backward.
+Use n to repeat the search or N to reverse it.
+.It Sy *
+Use the current selection as a literal search pattern, then press n to find the next match.
+.It Sy q , Q
+Start or stop recording a macro, or replay it.
+.El
+.Ss Rooms and windows
+.Bl -tag -width "Shift-Enter"
+.It Sy Ctrl-W m
+Switch between the draft and room history.
+In history, use v and j or k to select messages, then y to copy them in chronological order.
+.It Sy Ctrl-W z
+Toggle zoom for the current window.
+.It Sy Ctrl-W s , Ctrl-W v
+Split the current window horizontally or vertically.
+.It Sy gn , gp
+Switch to the next or previous tab.
+.El
 .Sh "GENERAL COMMANDS"
 .Bl -tag -width Ds
 .It Sy ":chats"
