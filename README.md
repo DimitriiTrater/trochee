@@ -1,216 +1,104 @@
 <div align="center">
-    <h1><img width="200" height="200" src="docs/iamb.svg"></h1>
+  <img src="docs/trochee.svg" alt="" width="112" height="112">
+  <h1>Trochee</h1>
+  <p>A keyboard-driven Matrix client for the terminal, with one-to-one audio calls.</p>
 
-[![Build Status](https://github.com/ulyssa/iamb/actions/workflows/ci.yml/badge.svg)](https://github.com/ulyssa/iamb/actions?query=workflow%3ACI+)
-[![License: Apache 2.0](https://img.shields.io/crates/l/iamb.svg?logo=apache)][crates-io-iamb]
-[![#iamb:0x.badd.cafe](https://img.shields.io/badge/matrix-%23iamb:0x.badd.cafe-blue)](https://matrix.to/#/#iamb:0x.badd.cafe)
-[![Latest Version](https://img.shields.io/crates/v/iamb.svg?logo=rust)][crates-io-iamb]
-[![iamb](https://snapcraft.io/iamb/badge.svg)](https://snapcraft.io/iamb)
-
-![Example Usage](https://iamb.chat/static/images/iamb-demo.gif)
-
+[![CI](https://github.com/DimitriiTrater/trochee/actions/workflows/ci.yml/badge.svg)](https://github.com/DimitriiTrater/trochee/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 </div>
 
-## About
+Trochee is an independent fork of [iamb](https://github.com/ulyssa/iamb).
+It keeps iamb's Vim-style editing, split windows, encrypted messaging, threads,
+spaces, image previews and multiple profiles. You can start a voice call in a
+direct chat and keep talking while you switch tabs.
 
-`iamb` is a Matrix client for the terminal that uses Vim keybindings. It includes support for:
+**Status: alpha.** Helix-style selection-first editing is planned. See the
+[roadmap](#roadmap) and [report issues here](https://github.com/DimitriiTrater/trochee/issues).
 
-- Threads, spaces, E2EE, and read receipts
-- Image previews in terminals that support it (sixels, Kitty, and iTerm2), or using pixelated blocks for those that don't
-- Notifications via terminal bell or desktop environment
-- Send Markdown, HTML or plaintext messages
-- Creating, joining, and leaving rooms
-- Sending and accepting room invitations
-- One-to-one audio calls (optional `audio-calls` feature)
-- Editing, redacting, and reacting to messages
-- Custom keybindings
-- Multiple profiles
+## Build and run
 
-_You may want to [see this page as it was when the latest version was published][crates-io-iamb]._
+Install Rust 1.96 or newer with [rustup](https://rustup.rs/), a C/C++ toolchain
+and CMake. Platforms without pre-generated miniaudio bindings also need libclang.
+
+```sh
+git clone https://github.com/DimitriiTrater/trochee.git
+cd trochee
+cargo build --locked
+```
+
+Create `~/.config/trochee/config.toml` on Linux (or `trochee/config.toml`
+under your system's configuration directory). Replace the example ID with yours:
+
+```toml
+[profiles.personal]
+user_id = "@me:example.org"
+# url = "https://matrix.example.org"  # If automatic discovery fails
+```
+
+Run `cargo run --locked` and sign in. To install the `trochee` command, use
+`cargo install --locked --path .`.
+
+### Coming from iamb
+
+Trochee uses separate configuration, cache and data directories. On Linux,
+if you already have an iamb configuration, you can copy just the settings:
+
+```sh
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+mkdir -p "$cfg/trochee"
+cp -i "$cfg/iamb/config.toml" "$cfg/trochee/config.toml"
+```
+
+Review custom `dirs` paths so the two clients use separate databases. Copy
+any included configuration files or custom themes you need. Existing `iamb://`
+window URLs are accepted. Sign in and verify Trochee as a new Matrix device.
+
+## Quick start
+
+Press `Esc` to return to normal mode. Type a command and press `Enter`.
+
+| Command | Action |
+| --- | --- |
+| `:chats` / `:dms` | Browse conversations or direct messages |
+| `:join @user:example.org` | Open a direct chat |
+| `:verify` | View verification requests |
+| `:call` | Call the other person in the current direct chat |
+| `:call answer` / `:call reject` | Respond to an incoming call |
+| `:call mute` / `:call unmute` | Control your microphone |
+| `:call hangup` | End a call from any tab |
+| `:welcome` | Show keyboard shortcuts and common commands |
+
+Calls use classic Matrix VoIP (`m.call.*`), WebRTC and Opus. Both clients need
+to support this protocol. MatrixRTC / Element Call conferences use a different
+protocol. Trochee opens the system microphone and speakers when the call connects.
+Direct connections can reveal your IP address to the other person. Some networks
+require a TURN relay, which Trochee requests from your homeserver.
+
+Audio calls, desktop integration and bundled SQLite are enabled by default.
+For a build without calls, run:
+
+```sh
+cargo build --locked --no-default-features --features bundled,desktop
+```
 
 ## Documentation
 
-You can find documentation for installing, configuring, and using iamb on its
-website, [iamb.chat].
+- [Basic configuration](config.example.toml) and [full example](config.full.toml)
+- `man ./docs/trochee.1` for commands and `man ./docs/trochee.5` for configuration
+- [Themes](themes), [contributing](CONTRIBUTING.md) and [packaging](PACKAGING.md)
 
-## Configuration
+## Roadmap
 
-You can create a basic configuration in `$CONFIG_DIR/iamb/config.toml` that looks like:
+- Add Helix-style editing: select a range, then apply an action.
+- Add ringing feedback and audio device selection.
+- Test call interoperability across more Matrix clients and networks.
 
-```toml
-[profiles."example.com"]
-user_id = "@user:example.com"
-```
+## Origins and license
 
-If your homeserver is located on a different domain than the server part of the
-`user_id` and you don't have a [`/.well-known`][well_known_entry] entry, then
-you can explicitly specify the homeserver URL to use:
+Trochee is maintained independently by [DimitriiTrater](https://github.com/DimitriiTrater).
+It is based on [iamb](https://github.com/ulyssa/iamb) by Ulyssa Mello and
+contributors. The original project does not maintain or endorse this fork.
+The name refers to a trochee, the metrical opposite of an iamb.
 
-```toml
-[profiles."example.com"]
-url = "https://example.com"
-user_id = "@user:example.com"
-```
-
-## Installation (from source)
-
-Install Rust and Cargo using [rustup], and then run from the directory
-containing the sources (ie: from a git clone):
-
-```
-cargo install --locked --path .
-```
-
-If you're willing to wait longer on the build, you can use the `release-lto`
-profile to enable link-time optimization:
-
-```
-cargo install --profile release-lto --locked --path .
-```
-
-If you would prefer to optimize for a smaller binary, you can use the
-`release-light` profile, which will do LTO, optimize code generation
-for smaller output, and strip the binary. The `max_level_error` feature
-will also make sure that any `tracing` logs below the error level have
-their strings removed during compile-time, so that you only get `error`
-logs.
-
-```
-cargo install --profile release-light --features max_level_error --path .
-```
-
-Add `--no-default-features` if you want to skip desktop integration (e.g.
-clipboard and notifications support) and you would like to link against your
-system's SQLite instead of using a bundled SQLite.
-
-### Crate features
-
-- `bundled`: use bundled SQLite instead of system library (default)
-- `desktop`: enable desktop notifications and clipboard support (default)
-- `audio-calls`: enable Matrix VoIP audio calls using WebRTC, Opus and the system audio devices
-- `max_level_warn`: disable support for more verbose logging than the default `warn` level
-- `max_level_error`: disable support for more verbose logging than the `error` level
-- `max_level_off`: disable all logs at compile time
-- `chafa-dyn`: use [chafa](https://hpjansson.org/chafa/) as a dynamic library for halfblock rendering
-- `chafa-static`: use [chafa](https://hpjansson.org/chafa/) as a static library for halfblock rendering
-
-### Audio calls
-
-Build with `cargo install --locked --path . --features audio-calls`.
-The build needs a C compiler and CMake to build Opus. Targets without
-pre-generated miniaudio bindings also need libclang.
-
-Open a direct chat with two joined members and run `:call`. An incoming call
-appears at the top of the screen in every tab. Use `:call answer` or
-`:call reject`, `:call mute` / `:call unmute` and `:call hangup` from any tab.
-The default microphone and speakers open when the call connects.
-
-Both clients need to support classic Matrix VoIP (`m.call.*`) with Opus.
-This feature does not join MatrixRTC/Element Call conferences. WebRTC can
-connect directly (revealing your IP address to the peer) or use the TURN
-server provided by your homeserver. Without TURN, some networks may prevent
-the call from connecting.
-
-## Installation (via `crates.io`)
-
-Install Rust (1.83.0 or above) and Cargo, and then run:
-
-```
-cargo install --locked iamb
-```
-
-See [Configuration](#configuration) for getting a profile set up.
-
-## Installation (via package managers)
-
-### Arch Linux
-
-On Arch Linux a [package](https://aur.archlinux.org/packages/iamb-git) is available in the
-Arch User Repositories (AUR). To install it simply run with your favorite AUR helper:
-
-```
-paru iamb-git
-```
-
-### FreeBSD
-
-On FreeBSD a package is available from the official repositories. To install it simply run:
-
-```
-pkg install iamb
-```
-
-### Gentoo
-
-On Gentoo, an ebuild is available from the community-managed
-[GURU overlay](https://wiki.gentoo.org/wiki/Project:GURU).
-
-You can enable the GURU overlay with:
-
-```
-eselect repository enable guru
-emerge --sync guru
-```
-
-And then install `iamb` with:
-
-```
-emerge --ask iamb
-```
-
-### macOS
-
-On macOS a [package](https://formulae.brew.sh/formula/iamb#default) is available in Homebrew's
-repository. To install it simply run:
-
-```
-brew install iamb
-```
-
-### NetBSD
-
-On NetBSD a package is available from the official repositories. To install it simply run:
-
-```
-pkgin install iamb
-```
-
-### Nix / NixOS (flake)
-
-```
-nix profile install "github:ulyssa/iamb"
-```
-
-### openSUSE Tumbleweed
-
-On openSUSE Tumbleweed a [package](https://build.opensuse.org/package/show/openSUSE:Factory/iamb) is available from the official repositories. To install it simply run:
-
-```
-zypper install iamb
-```
-
-### Snap
-
-A snap for Linux distributions which [support](https://snapcraft.io/docs/installing-snapd) the packaging system.
-
-```
-snap install iamb
-```
-
-### Conda (Linux, macOS, Windows)
-
-A Conda [package](https://prefix.dev/channels/conda-forge/packages/iamb) is available on conda-forge. To install it simply run:
-
-```
-pixi global install iamb
-```
-
-## License
-
-iamb is released under the [Apache License, Version 2.0].
-
-[Apache License, Version 2.0]: https://github.com/ulyssa/iamb/blob/master/LICENSE
-[crates-io-iamb]: https://crates.io/crates/iamb
-[iamb.chat]: https://iamb.chat
-[well_known_entry]: https://spec.matrix.org/latest/client-server-api/#getwell-knownmatrixclient
-[rustup]: https://rustup.rs/
+Original software copyright 2024 Ulyssa Mello. Modified by DimitriiTrater for
+Trochee. Distributed under the [Apache License, Version 2.0](LICENSE).

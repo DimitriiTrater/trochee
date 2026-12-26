@@ -1,4 +1,4 @@
-# Welcome to iamb!
+# Welcome to Trochee!
 
 ## Useful Keybindings
 
@@ -17,6 +17,13 @@
 - `:spaces` will open a list of joined spaces
 - `:join` can be used to switch to join a new room or start a direct message
 - `:split` and `:vsplit` can be used to open rooms in a new window
+
+## Audio calls (default builds)
+
+- `:call` starts a one-to-one audio call in a direct chat
+- `:call answer` and `:call reject` respond to an incoming call
+- `:call mute` and `:call unmute` control the microphone
+- `:call hangup` ends the call from any tab
 
 ## Verification Commands
 
@@ -38,10 +45,11 @@ The different subcommands are:
 
 ## Additional Configuration
 
-You can customize iamb in your `$CONFIG_DIR/iamb/config.toml` file, where
+You can customize Trochee in your `$CONFIG_DIR/trochee/config.toml` file, where
 `$CONFIG_DIR` is your system's per-user configuration directory. For example,
-this is typically `~/.config/iamb/config.toml` on systems that use the XDG
+this is typically `~/.config/trochee/config.toml` on systems that use the XDG
 Base Directory Specification.
 
-See the manual pages or <https://iamb.chat> for more details on how to
-further configure or use iamb.
+See `trochee(1)`, `trochee(5)` or <https://github.com/DimitriiTrater/trochee>.
+
+Adapted from iamb for Trochee by DimitriiTrater.

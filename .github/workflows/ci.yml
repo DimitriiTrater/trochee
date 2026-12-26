@@ -1,3 +1,4 @@
+# Modified by DimitriiTrater for Trochee, a fork of iamb.
 on:
   push:
     branches:
@@ -8,6 +9,9 @@ on:
 
 name: CI
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -15,11 +19,13 @@ jobs:
         platform: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.platform }}
     env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: "sccache"
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         submodules: true
     - name: Install Rust (1.96 w/ clippy)
@@ -29,7 +35,7 @@ jobs:
     - name: Install Rust (nightly w/ rustfmt)
       run: rustup toolchain install nightly --component rustfmt
     - name: Cache cargo registry
-      uses: actions/cache@v3
+      uses: actions/cache@v4
       with:
         path: ~/.cargo/registry
         key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
@@ -38,16 +44,16 @@ jobs:
     - name: Check formatting
       run: cargo +nightly fmt --all -- --check
     - name: Check imports formatting
+      if: matrix.platform == 'ubuntu-latest'
       run: find src -name '*.rs' | xargs ./.github/workflows/check-imports-format.sh
     - name: Check Clippy
       if: matrix.platform == 'ubuntu-latest'
-      uses: giraffate/clippy-action@v1
-      with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        reporter: 'github-check'
-        clippy_flags: --all-targets --features audio-calls -- -D warnings
+      run: cargo clippy --locked --all-targets -- -D warnings
     - name: Run tests
-      run: cargo test --locked ${{ matrix.platform == 'ubuntu-latest' && '--features audio-calls' || '' }}
+      run: cargo test --locked
+    - name: Run tests without audio calls
+      if: matrix.platform == 'ubuntu-latest'
+      run: cargo test --locked --no-default-features --features bundled,desktop
 
   nix-flake-test:
     name: Flake checks ❄️
@@ -61,10 +67,6 @@ jobs:
       - uses: cachix/install-nix-action@v31
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: cachix/cachix-action@v15
-        with:
-          name: iamb-prs
-          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
       - name: Flake check
         run: |
           nix flake show

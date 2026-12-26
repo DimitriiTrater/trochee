@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">Trochee</title>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#422d7c"/>
+      <stop offset="1" stop-color="#171632"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ink)" stroke="#b3a0ff" stroke-width="4" stroke-linejoin="round"
+        d="M30 9H98Q119 9 119 30V83Q119 104 98 104H59L32 121V104H30Q9 104 9 83V30Q9 9 30 9Z"/>
+  <g fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#f7f4ff" d="M29 36H65M47 36V68Q47 83 62 83H68"/>
+    <path stroke="#62efd2" d="M84 36Q84 47 94 47Q104 47 104 36"/>
+  </g>
+</svg>

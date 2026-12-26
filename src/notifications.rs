@@ -1,3 +1,4 @@
+// Modified by DimitriiTrater for Trochee, a fork of iamb.
 use std::time::SystemTime;
 
 use matrix_sdk::EncryptionState;
@@ -27,9 +28,9 @@ use crate::config::NotifyVia;
 use crate::prelude::*;
 use crate::worker::get_receipts_for_timeline_events;
 
-const IAMB_XDG_NAME: &str = match option_env!("IAMB_XDG_NAME") {
-    None => "iamb",
-    Some(iamb) => iamb,
+const TROCHEE_XDG_NAME: &str = match option_env!("TROCHEE_XDG_NAME") {
+    None => "trochee",
+    Some(trochee) => trochee,
 };
 
 /// Handle for an open notification that should be closed when the user views it.
@@ -175,7 +176,7 @@ async fn send_notification(
     }
     #[cfg(not(feature = "desktop"))]
     {
-        let _ = (summary, body, IAMB_XDG_NAME);
+        let _ = (summary, body, TROCHEE_XDG_NAME);
     }
 
     if via.bell {
@@ -202,8 +203,8 @@ async fn send_notification_desktop(
     let mut desktop_notification = notify_rust::Notification::new();
     desktop_notification
         .summary(summary)
-        .appname(IAMB_XDG_NAME)
-        .icon(IAMB_XDG_NAME)
+        .appname(TROCHEE_XDG_NAME)
+        .icon(TROCHEE_XDG_NAME)
         .action("default", "default");
 
     if let Some(sound_hint) = &settings.tunables.notifications.sound_hint {

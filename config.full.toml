@@ -1,5 +1,6 @@
+# Modified by DimitriiTrater for Trochee, a fork of iamb.
 # ==============================================================================
-# NOTE: This file demonstrates using most of the configuration options in iamb!
+# NOTE: This file demonstrates using most of the configuration options in trochee!
 #
 # While some of the options in here are set to their defaults, many of them are
 # not and might not actually be what you want to use!
@@ -10,11 +11,11 @@
 
 # Include other config files
 include = [
-  # load `~/.config/iamb/config.d/*.toml` in lexicographic order
+  # load `~/.config/trochee/config.d/*.toml` in lexicographic order
   "config.d",
 
   # override all local settings with values from a global config
-  "/etc/iamb/config.toml"
+  "/etc/trochee/config.toml"
 ]
 
 default_profile = "default"
@@ -35,7 +36,7 @@ url = "https://matrix-client.matrix.org"
 # date_format = "%A, %B %d %Y"
 default_markup = "markdown"
 default_register = "\""
-default_room = "#iamb-users:0x.badd.cafe"
+default_room = "#users:example.org"
 default_split = "vertical"
 external_edit_file_suffix = ".md"
 ignorecase = false
@@ -83,7 +84,7 @@ headers.X-Proxy-Config = "foobar"
 rooms = ["favorite", "lowpriority", "unread", "name"]
 members = ["power", "id"]
 
-# Settings related to how iamb interacts with the terminal:
+# Settings related to how trochee interacts with the terminal:
 [settings.terminal]
 cursor_shape = "default"
 enable_extended_keys = false
@@ -98,20 +99,20 @@ enable_title = true
 "#room:matrix.org".name = "Some different room name"
 "@user:matrix.org".name = "My dm with John"
 
-# Specify a specific tab and window layout to use every time iamb starts:
+# Specify a specific tab and window layout to use every time trochee starts:
 [layout]
 style = "config"
 
 [[layout.tabs]]
-window = "iamb://dms"
+window = "trochee://dms"
 
 [[layout.tabs]]
-window = "iamb://rooms"
+window = "trochee://rooms"
 
 [[layout.tabs]]
 split = [
-    { "window" = "#iamb-users:0x.badd.cafe" },
-    { "window" = "#iamb-dev:0x.badd.cafe" }
+    { "window" = "#users:example.org" },
+    { "window" = "#dev:example.org" }
 ]
 
 # Map specific key inputs to other keys:
@@ -134,8 +135,8 @@ split = [
 
 # Specify different directories to use instead of the system defaults:
 [dirs]
-cache = "/home/user/.cache/iamb/"
-logs = "/home/user/.local/share/iamb/logs/"
+cache = "/home/user/.cache/trochee/"
+logs = "/home/user/.local/share/trochee/logs/"
 downloads = "/home/user/Downloads/"
 
 # Override default colors:

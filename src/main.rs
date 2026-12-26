@@ -1,7 +1,8 @@
-//! # iamb
+// Modified by DimitriiTrater for Trochee, a fork of iamb.
+//! # trochee
 //!
-//! The iamb client loops over user input and commands, and turns them into actions, [some of
-//! which][IambAction] are specific to iamb, and [some of which][Action] come from [modalkit]. When
+//! The trochee client loops over user input and commands, and turns them into actions, [some of
+//! which][IambAction] are specific to trochee, and [some of which][Action] come from [modalkit]. When
 //! adding new functionality, you will usually want to extend [`IambAction`] or one of its variants
 //! (like [`RoomAction`]), and then add an appropriate [command][commands] or
 //! [keybinding][keybindings].
@@ -1227,7 +1228,7 @@ async fn run(
 }
 
 fn setup_logging(settings: &ApplicationSettings) -> tracing_appender::non_blocking::WorkerGuard {
-    let log_prefix = format!("iamb-log-{}", settings.profile_name);
+    let log_prefix = format!("trochee-log-{}", settings.profile_name);
     let log_dir = settings.dirs.logs.as_path();
     let max_log_files = settings.tunables.max_log_files;
     let log_level = &settings.tunables.log_level;
@@ -1266,14 +1267,19 @@ fn setup_logging(settings: &ApplicationSettings) -> tracing_appender::non_blocki
 
 fn main() {
     // Parse command-line flags.
-    let iamb = Iamb::parse();
+    let cli = Iamb::parse();
 
-    if let Some(shell) = iamb.completions {
-        clap_complete::generate(shell, &mut Iamb::command(), "iamb", &mut std::io::stdout());
+    if let Some(shell) = cli.completions {
+        clap_complete::generate(
+            shell,
+            &mut Iamb::command(),
+            env!("CARGO_PKG_NAME"),
+            &mut std::io::stdout(),
+        );
         return;
     }
 
-    let initial_room = if let Some(uri) = &iamb.uri {
+    let initial_room = if let Some(uri) = &cli.uri {
         MatrixUri::parse(uri)
             .map(|uri| (uri.id().clone(), uri.via().to_owned()))
             .or_else(|_| {
@@ -1285,7 +1291,7 @@ fn main() {
     };
 
     // Load configuration and set up the Matrix SDK.
-    let settings = ApplicationSettings::load(iamb).unwrap_or_else(print_exit);
+    let settings = ApplicationSettings::load(cli).unwrap_or_else(print_exit);
 
     // Set umask on Unix platforms so that tokens, keys, etc. are only readable by the user.
     #[cfg(unix)]
@@ -1301,7 +1307,7 @@ fn main() {
         .thread_name_fn(|| {
             static ATOMIC_ID: AtomicUsize = AtomicUsize::new(0);
             let id = ATOMIC_ID.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            format!("iamb-worker-{id}")
+            format!("trochee-worker-{id}")
         })
         .build()
         .unwrap();

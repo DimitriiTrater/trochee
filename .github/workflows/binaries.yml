@@ -1,105 +1,54 @@
+# Adapted from iamb by DimitriiTrater for Trochee.
+name: Binaries
+
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
 
-name: Binaries
+permissions:
+  contents: read
 
 jobs:
   package:
     strategy:
-      matrix:
-        platform: [ubuntu-latest, windows-latest, macos-latest]
-        arch: [x86_64, aarch64]
-        exclude:
-          - platform: windows-latest
-            arch: aarch64
-        include:
-          - platform: ubuntu-latest
-            arch: x86_64
-            triple: unknown-linux-musl
-          - platform: ubuntu-latest
-            arch: aarch64
-            triple: unknown-linux-gnu
-          - platform: macos-latest
-            triple: apple-darwin
-          - platform: windows-latest
-            triple: pc-windows-msvc
       fail-fast: false
+      matrix:
+        # Native builds keep the Opus toolchain and audio bindings in sync.
+        platform: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.platform }}
-    env:
-      TARGET: ${{ matrix.arch }}-${{ matrix.triple }}
-      SCCACHE_GHA_ENABLED: "true"
-      RUSTC_WRAPPER: "sccache"
+    defaults:
+      run:
+        shell: bash
     steps:
-    - name: Checkout code
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        submodules: true
-    - name: Install Rust (stable)
-      uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-      with:
-          toolchain: stable
-          targets: ${{ env.TARGET }}
-    - name: Install C cross-compilation toolchain
-      if: matrix.platform == 'ubuntu-latest'
-      run: |
-        sudo apt-get update
-        sudo apt install -f -y build-essential crossbuild-essential-arm64 musl-dev
-        # Cross-compilation env vars for x86_64-unknown-linux-musl
-        echo CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=x86_64-linux-musl-gcc >> $GITHUB_ENV
-        echo AR_x86_64_unknown_linux_musl=x86_64-linux-gnu-ar >> $GITHUB_ENV
-        echo CC_x86_64_unknown_linux_musl=x86_64-linux-musl-gcc >> $GITHUB_ENV
-        echo CXX_x86_64_unknown_linux_musl=x86_64-linux-gnu-g++ >> $GITHUB_ENV
-        # Cross-compilation env vars for aarch64-unknown-linux-gnu
-        echo CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc >> $GITHUB_ENV
-        echo AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar >> $GITHUB_ENV
-        echo CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc >> $GITHUB_ENV
-        echo CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++ >> $GITHUB_ENV
-    - name: Cache cargo registry
-      uses: actions/cache@v3
-      with:
-        path: ~/.cargo/registry
-        key: ${{ runner.os }}-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-    - name: Run sccache-cache
-      uses: mozilla-actions/sccache-action@v0.0.9
-    - name: 'Build: binary'
-      run: cargo +stable build --release --locked --target ${{ env.TARGET }}
-    - name: 'Upload: binary'
-      uses: actions/upload-artifact@v4
-      with:
-        name: iamb-${{ env.TARGET }}-binary
-        path: |
-          ./target/${{ env.TARGET }}/release/iamb
-          ./target/${{ env.TARGET }}/release/iamb.exe
-    - name: 'Package: tgz'
-      run: |
-        cargo +stable install --locked cargo-tar
-        cargo +stable tar --target ${{ env.TARGET }}
-    - name: 'Upload: tgz'
-      uses: actions/upload-artifact@v4
-      with:
-        name: iamb-${{ env.TARGET }}-tgz
-        path: ./target/tar/iamb*-${{ env.TARGET }}.tar.gz
-    - name: 'Package: deb'
-      if: matrix.platform == 'ubuntu-latest'
-      run: |
-        cargo +stable install --locked cargo-deb
-        cargo +stable deb --no-strip --target ${{ env.TARGET }}
-    - name: 'Upload: deb'
-      if: matrix.platform == 'ubuntu-latest'
-      uses: actions/upload-artifact@v4
-      with:
-        name: iamb-${{ env.TARGET }}-deb
-        path: ./target/${{ env.TARGET }}/debian/iamb*.deb
-    - name: 'Package: rpm'
-      if: matrix.platform == 'ubuntu-latest'
-      run: |
-        cargo +stable install --locked cargo-generate-rpm
-        cargo +stable generate-rpm --target ${{ env.TARGET }}
-    - name: 'Upload: rpm'
-      if: matrix.platform == 'ubuntu-latest'
-      uses: actions/upload-artifact@v4
-      with:
-        name: iamb-${{ env.TARGET }}-rpm
-        path: ./target/${{ env.TARGET }}/generate-rpm/iamb*.rpm
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and archive
+        run: |
+          target=$(rustc +stable -vV | sed -n 's/^host: //p' | tr -d '\r')
+          echo "TARGET=$target" >> "$GITHUB_ENV"
+          cargo +stable build --locked --release
+          dir="trochee-$target"
+          mkdir -p "$dir/docs" dist
+          binary=trochee
+          if [[ "$RUNNER_OS" == Windows ]]; then binary=trochee.exe; fi
+          cp "target/release/$binary" "$dir/"
+          cp LICENSE README.md config.{example,full}.toml trochee.desktop "$dir/"
+          cp docs/trochee.* "$dir/docs/"
+          cp -R themes "$dir/"
+          tar -czf "dist/$dir.tar.gz" "$dir"
+      - name: Build Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          cargo +stable install --locked cargo-deb cargo-generate-rpm
+          cargo +stable deb --no-build --no-strip
+          cargo +stable generate-rpm
+          cp target/debian/trochee*.deb target/generate-rpm/trochee*.rpm dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trochee-${{ env.TARGET }}
+          path: dist/
+          if-no-files-found: error

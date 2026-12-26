@@ -1,3 +1,4 @@
+// Modified by DimitriiTrater for Trochee, a fork of iamb.
 //! # Logic for loading and validating application configuration
 use std::collections::btree_map;
 use std::collections::{HashSet, hash_map};
@@ -252,7 +253,7 @@ fn load_themes(
     xdg::BaseDirectories::new()
         .get_data_dirs()
         .into_iter()
-        .map(|p| p.join("iamb/themes"))
+        .map(|p| p.join("trochee/themes"))
         .try_for_each(|p| load_dir(&p))?;
 
     // Load from the `themes` directory in the user's configuration directory:
@@ -1462,7 +1463,7 @@ impl Directories {
             })
             .or_else(|| {
                 let mut dir = dirs::cache_dir()?;
-                dir.push("iamb");
+                dir.push("trochee");
                 dir.into()
             })
             .expect("no dirs.cache value configured!");
@@ -1476,7 +1477,7 @@ impl Directories {
             })
             .or_else(|| {
                 let mut dir = dirs::data_dir()?;
-                dir.push("iamb");
+                dir.push("trochee");
                 dir.into()
             })
             .expect("no dirs.data value configured!");
@@ -1691,7 +1692,7 @@ impl ApplicationSettings {
                 );
             });
 
-        config_dir.push("iamb");
+        config_dir.push("trochee");
         let config_json = config_dir.join("config.json");
         let config_toml = config_dir.join("config.toml");
 
@@ -2333,7 +2334,7 @@ time_format = "%"
     #[test]
     fn test_parse_tunables_proxy_https() {
         let res: Tunables = serde_json::from_str(
-            r#"{"proxy": {"url": "https://localhost:8080","auth": "Bearer abcd1234","headers":{"User-Agent": "iamb"}}}"#
+            r#"{"proxy": {"url": "https://localhost:8080","auth": "Bearer abcd1234","headers":{"User-Agent": "trochee"}}}"#
         ).unwrap();
         let proxy = res.proxy.unwrap();
         let ProxyUrl::Endpoint(url) = proxy.url.unwrap() else {
@@ -2351,13 +2352,13 @@ time_format = "%"
 
         // Verify our custom header is present:
         assert_eq!(proxy.headers.len(), 1);
-        assert_eq!(proxy.headers.get("user-agent").unwrap(), "iamb");
+        assert_eq!(proxy.headers.get("user-agent").unwrap(), "trochee");
     }
 
     #[test]
     fn test_parse_tunables_proxy_merge() {
         let global: Tunables = serde_json::from_str(
-            r#"{"proxy": {"url": "https://localhost:8080","auth": "Bearer abcd1234","headers":{"User-Agent": "iamb"}}}"#
+            r#"{"proxy": {"url": "https://localhost:8080","auth": "Bearer abcd1234","headers":{"User-Agent": "trochee"}}}"#
         ).unwrap();
         let profile: Tunables =
             serde_json::from_str(r#"{"proxy": {"url": "socks5://localhost:1080"}}"#).unwrap();
@@ -2427,7 +2428,7 @@ time_format = "%"
                     {\"window\":\"!room:example.com\"},\
                     {\"split\":[\
                         {\"window\":\"iamb://dms\"},\
-                        {\"window\":\"iamb://welcome\"}\
+                        {\"window\":\"trochee://welcome\"}\
                     ]}\
                 ]}\
             ]}",

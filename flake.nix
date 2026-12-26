@@ -1,5 +1,6 @@
+# Modified by DimitriiTrater for Trochee, a fork of iamb.
 {
-  description = "iamb";
+  description = "trochee";
   nixConfig.bash-prompt = "[nix-develop]$ ";
 
   inputs = {
@@ -43,19 +44,26 @@
           fileset = lib.fileset.unions [
             (craneLib.fileset.commonCargoSources ./.)
             ./src/windows/welcome.md
+            ./themes
+            ./LICENSE
+            ./config.example.toml
+            ./config.full.toml
 
-            ./docs/iamb.1
-            ./docs/iamb.5
-            ./docs/iamb.svg
-            ./docs/iamb.metainfo.xml
-            ./iamb.desktop
+            ./docs/trochee.1
+            ./docs/trochee.5
+            ./docs/trochee.svg
+            ./docs/trochee.metainfo.xml
+            ./trochee.desktop
           ];
         };
 
         commonArgs = rec {
           inherit src;
           strictDeps = true;
-          pname = "iamb";
+          dontUseCmakeConfigure = true;
+          nativeBuildInputs = [ pkgs.cmake ]
+            ++ lib.optionals (!pkgs.stdenv.hostPlatform.isx86_64) [ pkgs.rustPlatform.bindgenHook ];
+          pname = "trochee";
           version = self.shortRev or self.dirtyShortRev;
 
           VERGEN_GIT_SHA = version;
@@ -66,27 +74,34 @@
         cargoArtifacts = craneLib.buildDepsOnly commonArgs;
 
         # Build the actual crate
-        iamb = craneLib.buildPackage (commonArgs // {
+        trochee = craneLib.buildPackage (commonArgs // {
           inherit cargoArtifacts;
 
-          nativeBuildInputs = [ pkgs.installShellFiles ];
+          nativeBuildInputs = commonArgs.nativeBuildInputs ++ [ pkgs.installShellFiles ]
+            ++ lib.optionals pkgs.stdenv.isLinux [ pkgs.makeWrapper ];
           postInstall = ''
             mkdir -p completions
-            ./target/release/iamb --completions zsh > completions/_iamb
-            ./target/release/iamb --completions bash > completions/iamb.bash
-            ./target/release/iamb --completions fish > completions/iamb.fish
-            installShellCompletion --cmd iamb completions/*
+            ./target/release/trochee --completions zsh > completions/_trochee
+            ./target/release/trochee --completions bash > completions/trochee.bash
+            ./target/release/trochee --completions fish > completions/trochee.fish
+            installShellCompletion --cmd trochee completions/*
 
-            installManPage $src/docs/iamb.{1,5}
-            install -D $src/docs/iamb.svg -t $out/share/icons/hicolor/scalable/apps
-            install -D $src/docs/iamb.metainfo.xml $out/share/appdata/chat.iamb.iamb.appdata.xml
-            install -D $src/iamb.desktop -t $out/share/applications
+            installManPage $src/docs/trochee.{1,5}
+            install -D $src/docs/trochee.svg -t $out/share/icons/hicolor/scalable/apps
+            install -D $src/docs/trochee.metainfo.xml $out/share/metainfo/io.github.DimitriiTrater.trochee.metainfo.xml
+            install -D $src/trochee.desktop -t $out/share/applications
+            install -Dm644 $src/LICENSE -t $out/share/licenses/trochee
+            install -Dm644 $src/config.{example,full}.toml -t $out/share/trochee
+            install -Dm644 $src/themes/*.toml -t $out/share/trochee/themes
+          '' + lib.optionalString pkgs.stdenv.isLinux ''
+            wrapProgram "$out/bin/trochee" \
+              --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ pkgs.alsa-lib pkgs.libpulseaudio ]}"
           '';
 
           meta = {
-            description = "Matrix client for Vim addicts";
-            mainProgram = "iamb";
-            homepage = "https://github.com/ulyssa/iamb";
+            description = "Terminal Matrix client with one-to-one audio calls";
+            mainProgram = "trochee";
+            homepage = "https://github.com/DimitriiTrater/trochee";
             license = lib.licenses.asl20;
           };
         });
@@ -94,19 +109,19 @@
       {
         checks = {
           # Build the crate as part of `nix flake check`
-          inherit iamb;
+          inherit trochee;
 
-          iamb-clippy = craneLib.cargoClippy (commonArgs
+          trochee-clippy = craneLib.cargoClippy (commonArgs
             // {
               inherit cargoArtifacts;
               cargoClippyExtraArgs = "--all-targets -- --deny warnings";
             });
 
-          iamb-fmt = craneLibNightly.cargoFmt {
+          trochee-fmt = craneLibNightly.cargoFmt {
             inherit src;
           };
 
-          iamb-nextest = craneLib.cargoNextest (commonArgs
+          trochee-nextest = craneLib.cargoNextest (commonArgs
             // {
               inherit cargoArtifacts;
               partitions = 1;
@@ -114,10 +129,10 @@
             });
         };
 
-        packages.default = iamb;
+        packages.default = trochee;
 
         apps.default = flake-utils.lib.mkApp {
-          drv = iamb;
+          drv = trochee;
         };
 
         devShells.default = craneLib.devShell {

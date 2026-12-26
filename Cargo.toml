@@ -1,21 +1,22 @@
+# Modified by DimitriiTrater for Trochee, a fork of iamb.
 [package]
-name = "iamb"
-version = "0.14.0-alpha.1"
+name = "trochee"
+version = "0.1.0-alpha.1"
 edition = "2024"
-authors = ["Ulyssa <git@ulyssa.dev>"]
-repository = "https://github.com/ulyssa/iamb"
-homepage = "https://iamb.chat"
+authors = ["DimitriiTrater", "Ulyssa <git@ulyssa.dev>", "iamb contributors"]
+repository = "https://github.com/DimitriiTrater/trochee"
+homepage = "https://github.com/DimitriiTrater/trochee"
 readme = "README.md"
-description = "A Matrix chat client that uses Vim keybindings"
+description = "A keyboard-driven Matrix client for the terminal with one-to-one audio calls"
 license = "Apache-2.0"
 exclude = [".github", "CONTRIBUTING.md"]
-keywords = ["matrix", "chat", "tui", "vim"]
+keywords = ["matrix", "chat", "tui", "voip"]
 categories = ["command-line-utilities"]
 rust-version = "1.96"
 build = "build.rs"
 
 [features]
-default = ["bundled", "desktop"]
+default = ["bundled", "desktop", "audio-calls"]
 bundled = ["matrix-sdk/bundled-sqlite"]
 desktop = ["dep:notify-rust", "modalkit/clipboard"]
 audio-calls = ["dep:miniaudio", "dep:opus", "dep:rustls", "dep:webrtc"]
@@ -140,40 +141,46 @@ strip = true
 panic = "abort"
 
 [package.metadata.deb]
+maintainer = "DimitriiTrater <52676168+DimitriiTrater@users.noreply.github.com>"
 section = "net"
 license-file = ["LICENSE", "0"]
 assets = [
     # Binary:
-    ["target/release/iamb", "usr/bin/iamb", "755"],
+    ["target/release/trochee", "usr/bin/trochee", "755"],
     # Manual pages:
-    ["docs/iamb.1", "usr/share/man/man1/iamb.1", "644"],
-    ["docs/iamb.5", "usr/share/man/man5/iamb.5", "644"],
+    ["docs/trochee.1", "usr/share/man/man1/trochee.1", "644"],
+    ["docs/trochee.5", "usr/share/man/man5/trochee.5", "644"],
     # Packaged themes:
-    [ "themes/*.toml", "usr/share/iamb/themes/", "644" ],
+    [ "themes/*.toml", "usr/share/trochee/themes/", "644" ],
     # Other assets:
-    ["iamb.desktop", "usr/share/applications/iamb.desktop", "644"],
-    ["config.example.toml", "usr/share/iamb/config.example.toml", "644"],
-    ["config.full.toml", "usr/share/iamb/config.full.toml", "644"],
-    ["docs/iamb.svg", "usr/share/icons/hicolor/scalable/apps/iamb.svg", "644"],
-    ["docs/iamb.metainfo.xml", "usr/share/metainfo/iamb.metainfo.xml", "644"],
+    ["trochee.desktop", "usr/share/applications/trochee.desktop", "644"],
+    ["config.example.toml", "usr/share/trochee/config.example.toml", "644"],
+    ["config.full.toml", "usr/share/trochee/config.full.toml", "644"],
+    ["docs/trochee.svg", "usr/share/icons/hicolor/scalable/apps/trochee.svg", "644"],
+    ["docs/trochee-256x256.png", "usr/share/icons/hicolor/256x256/apps/trochee.png", "644"],
+    ["docs/trochee-512x512.png", "usr/share/icons/hicolor/512x512/apps/trochee.png", "644"],
+    ["docs/trochee.metainfo.xml", "usr/share/metainfo/io.github.DimitriiTrater.trochee.metainfo.xml", "644"],
 ]
 
 [package.metadata.generate-rpm]
-version = "0.14.0_alpha.1"
+version = "0.1.0_alpha.1"
 assets = [
     # Binary:
-    { source = "target/release/iamb", dest = "/usr/bin/iamb", mode = "755" },
+    { source = "target/release/trochee", dest = "/usr/bin/trochee", mode = "755" },
     # Manual pages:
-    { source = "docs/iamb.1", dest = "/usr/share/man/man1/iamb.1", mode = "644" },
-    { source = "docs/iamb.5", dest = "/usr/share/man/man5/iamb.5", mode = "644" },
+    { source = "docs/trochee.1", dest = "/usr/share/man/man1/trochee.1", mode = "644" },
+    { source = "docs/trochee.5", dest = "/usr/share/man/man5/trochee.5", mode = "644" },
     # Packaged themes:
-    { source = "themes/*.toml", dest = "/usr/share/iamb/themes/", mode = "644" },
+    { source = "themes/*.toml", dest = "/usr/share/trochee/themes/", mode = "644" },
     # Other assets:
-    { source = "iamb.desktop", dest = "/usr/share/applications/iamb.desktop", mode = "644" },
-    { source = "config.example.toml", dest = "/usr/share/iamb/config.example.toml", mode = "644"},
-    { source = "config.full.toml", dest = "/usr/share/iamb/config.full.toml", mode = "644"},
-    { source = "docs/iamb.svg", dest = "/usr/share/icons/hicolor/scalable/apps/iamb.svg", mode = "644"},
-    { source = "docs/iamb.metainfo.xml", dest = "/usr/share/metainfo/iamb.metainfo.xml", mode = "644"},
+    { source = "LICENSE", dest = "/usr/share/licenses/trochee/LICENSE", mode = "644" },
+    { source = "trochee.desktop", dest = "/usr/share/applications/trochee.desktop", mode = "644" },
+    { source = "config.example.toml", dest = "/usr/share/trochee/config.example.toml", mode = "644"},
+    { source = "config.full.toml", dest = "/usr/share/trochee/config.full.toml", mode = "644"},
+    { source = "docs/trochee.svg", dest = "/usr/share/icons/hicolor/scalable/apps/trochee.svg", mode = "644"},
+    { source = "docs/trochee-256x256.png", dest = "/usr/share/icons/hicolor/256x256/apps/trochee.png", mode = "644"},
+    { source = "docs/trochee-512x512.png", dest = "/usr/share/icons/hicolor/512x512/apps/trochee.png", mode = "644"},
+    { source = "docs/trochee.metainfo.xml", dest = "/usr/share/metainfo/io.github.DimitriiTrater.trochee.metainfo.xml", mode = "644"},
 ]
 
 [package.metadata.tar]
@@ -182,14 +189,14 @@ assets = [
     # License:
     { source = "LICENSE", dest = "LICENSE", mode = "644" },
     # Manual pages:
-    { source = "docs/iamb.1", dest = "docs/iamb.1", mode = "644" },
-    { source = "docs/iamb.5", dest = "docs/iamb.5", mode = "644" },
+    { source = "docs/trochee.1", dest = "docs/trochee.1", mode = "644" },
+    { source = "docs/trochee.5", dest = "docs/trochee.5", mode = "644" },
     # Packaged themes:
     { source = "themes/*.toml", dest = "themes/", mode = "644" },
     # Other assets:
-    { source = "iamb.desktop", dest = "assets/iamb.desktop", mode = "644" },
+    { source = "trochee.desktop", dest = "assets/trochee.desktop", mode = "644" },
     { source = "config.example.toml", dest = "assets/config.example.toml", mode = "644"},
     { source = "config.full.toml", dest = "assets/config.full.toml", mode = "644"},
-    { source = "docs/iamb.svg", dest = "assets/iamb.svg", mode = "644"},
-    { source = "docs/iamb.metainfo.xml", dest = "assets/iamb.metainfo.xml", mode = "644"},
+    { source = "docs/trochee.svg", dest = "assets/trochee.svg", mode = "644"},
+    { source = "docs/trochee.metainfo.xml", dest = "assets/trochee.metainfo.xml", mode = "644"},
 ]

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Adapted by DimitriiTrater from iamb's metadata by Ulyssa, CC-BY-SA-4.0. -->
+<component type="console-application">
+  <id>io.github.DimitriiTrater.trochee</id>
+  <name>Trochee</name>
+  <summary>Chat and make Matrix audio calls in the terminal</summary>
+  <developer id="io.github.dimitriitrater">
+    <name>DimitriiTrater</name>
+  </developer>
+  <metadata_license>CC-BY-SA-4.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <url type="homepage">https://github.com/DimitriiTrater/trochee</url>
+  <url type="bugtracker">https://github.com/DimitriiTrater/trochee/issues</url>
+  <description>
+    <p>Trochee is an independent fork of iamb for Matrix messaging in the terminal.
+    Navigate rooms, threads and spaces with modal keybindings, verify devices
+    and make one-to-one audio calls in direct chats.</p>
+  </description>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+  <launchable type="desktop-id">trochee.desktop</launchable>
+  <categories>
+    <category>Network</category>
+    <category>Chat</category>
+  </categories>
+  <provides>
+    <binary>trochee</binary>
+  </provides>
+</component>

@@ -1,4 +1,5 @@
-//! Tab completions for iamb
+// Modified by DimitriiTrater for Trochee, a fork of iamb.
+//! Tab completions for trochee
 
 use matrix_sdk::ruma::RoomId;
 use modalkit::editing::completion::{Completer, complete_path};

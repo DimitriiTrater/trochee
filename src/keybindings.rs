@@ -1,6 +1,7 @@
+// Modified by DimitriiTrater for Trochee, a fork of iamb.
 //! # Default Keybindings
 //!
-//! The keybindings are set up here. We define some iamb-specific keybindings, but the default Vim
+//! The keybindings are set up here. We define some trochee-specific keybindings, but the default Vim
 //! keys come from [modalkit::env::vim::keybindings].
 use modalkit::actions::MacroAction;
 use modalkit::env::CommonKeyClass;

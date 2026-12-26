@@ -2,13 +2,13 @@
 
 ## Linking Against System Packages
 
-The default Cargo features for __iamb__ will bundle SQLite. Package maintainers
-may want to link against the system's native SQLite instead. To do so, you'll
-want to build without the default features, and explicitly add back in `desktop`
-(assuming you want notifications and clipboard support):
+The default Cargo features for **Trochee** bundle SQLite and enable audio
+calls and desktop integration. Building the bundled Opus codec requires CMake.
+Package maintainers may want to link against the system's SQLite instead. To do so, you'll
+want to build without the default features, and explicitly add back the others:
 
 ```
-% cargo build --release --no-default-features --features=desktop
+% cargo build --release --locked --no-default-features --features=desktop,audio-calls
 ```
 
 ## Enabling LTO
@@ -31,16 +31,18 @@ you'll want to install as part of a package:
 <!-- Please keep in sync w/ the `deb`/`generate-rpm` sections of `Cargo.toml` -->
 | Repository Path         | Installed Path (may vary per OS)                |
 | ----------------------- | ----------------------------------------------- |
-| /iamb.desktop           | /usr/share/applications/iamb.desktop            |
-| /config.example.toml    | /usr/share/iamb/config.example.toml             |
-| /config.full.toml       | /usr/share/iamb/config.full.toml                |
-| /themes/                | /usr/share/iamb/themes/                         |
-| /docs/iamb-256x256.png  | /usr/share/icons/hicolor/256x256/apps/iamb.png  |
-| /docs/iamb-512x512.png  | /usr/share/icons/hicolor/512x512/apps/iamb.png  |
-| /docs/iamb.svg          | /usr/share/icons/hicolor/scalable/apps/iamb.svg |
-| /docs/iamb.1            | /usr/share/man/man1/iamb.1                      |
-| /docs/iamb.5            | /usr/share/man/man5/iamb.5                      |
-| /docs/iamb.metainfo.xml | /usr/share/metainfo/iamb.metainfo.xml           |
+| /trochee.desktop           | /usr/share/applications/trochee.desktop            |
+| /config.example.toml    | /usr/share/trochee/config.example.toml             |
+| /config.full.toml       | /usr/share/trochee/config.full.toml                |
+| /themes/                | /usr/share/trochee/themes/                         |
+| /docs/trochee-256x256.png  | /usr/share/icons/hicolor/256x256/apps/trochee.png  |
+| /docs/trochee-512x512.png  | /usr/share/icons/hicolor/512x512/apps/trochee.png  |
+| /docs/trochee.svg          | /usr/share/icons/hicolor/scalable/apps/trochee.svg |
+| /docs/trochee.1            | /usr/share/man/man1/trochee.1                      |
+| /docs/trochee.5            | /usr/share/man/man5/trochee.5                      |
+| /docs/trochee.metainfo.xml | /usr/share/metainfo/io.github.DimitriiTrater.trochee.metainfo.xml |
+| /LICENSE | /usr/share/licenses/trochee/LICENSE |
 
 [ring-lto]: https://github.com/briansmith/ring/issues/1444
-[rustls]: https://crates.io/crates/rustls
+
+<!-- Modified by DimitriiTrater for Trochee, a fork of iamb. -->

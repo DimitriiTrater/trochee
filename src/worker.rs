@@ -1,3 +1,4 @@
+// Modified by DimitriiTrater for Trochee, a fork of iamb.
 //! # Async Matrix Client Worker
 //!
 //! The worker thread handles asynchronous work, and can receive messages from the main thread that
@@ -106,8 +107,8 @@ const DEFAULT_ENCRYPTION_SETTINGS: EncryptionSettings = EncryptionSettings {
     backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,
 };
 
-const IAMB_DEVICE_NAME: &str = "iamb";
-const IAMB_USER_AGENT: &str = "iamb";
+const TROCHEE_DEVICE_NAME: &str = "Trochee";
+const TROCHEE_USER_AGENT: &str = concat!("trochee/", env!("CARGO_PKG_VERSION"));
 const MIN_MSG_LOAD: u16 = 50;
 
 /// How long to wait before retrying receipts that we failed to send.
@@ -120,7 +121,7 @@ type MessageAndReceipts = (AnyTimelineEvent, ReceiptThread, Vec<OwnedUserId>);
 type MessageFetchResult = IambResult<(bool, Vec<MessageAndReceipts>)>;
 
 fn initial_devname() -> String {
-    format!("{} on {}", IAMB_DEVICE_NAME, gethostname().to_string_lossy())
+    format!("{} on {}", TROCHEE_DEVICE_NAME, gethostname().to_string_lossy())
 }
 
 fn any_timeline_event_thread(item: &AnyTimelineEvent) -> Option<OwnedEventId> {
@@ -1337,7 +1338,7 @@ async fn create_client_inner(
 
     // Set up the HTTP client.
     let mut builder = reqwest::Client::builder()
-        .user_agent(IAMB_USER_AGENT)
+        .user_agent(TROCHEE_USER_AGENT)
         .timeout(req_timeout)
         .pool_idle_timeout(Duration::from_secs(60))
         .pool_max_idle_per_host(10)

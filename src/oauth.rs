@@ -1,3 +1,4 @@
+// Modified by DimitriiTrater for Trochee, a fork of iamb.
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use matrix_sdk::authentication::oauth::OAuthAuthorizationData;
@@ -59,7 +60,7 @@ pub async fn oauth_login(
             println!("{opened}");
             println!(
                 "\n\n\
-                If the redirect fails to connect (i.e., iamb is not reachable from your browser), \
+                If the redirect fails to connect (i.e., trochee is not reachable from your browser), \
                 the url (or just the query string) can be pasted here to complete the authorisation flow.\
                 "
             );
@@ -154,10 +155,13 @@ fn client_metadata() -> Raw<ClientMetadata> {
         .expect("Couldn't parse IPv4 redirect URI");
     let ipv6_localhost_uri = Url::parse(&format!("http://[{}]/", Ipv6Addr::LOCALHOST))
         .expect("Couldn't parse IPv6 redirect URI");
-    let client_uri =
-        Localized::new(Url::parse("https://iamb.chat").expect("Couldn't parse client URI"), None);
+    let client_uri = Localized::new(
+        Url::parse(env!("CARGO_PKG_HOMEPAGE")).expect("Couldn't parse client URI"),
+        None,
+    );
     let logo_uri = Localized::new(
-        Url::parse("https://iamb.chat/images/iamb.png").expect("Couldn't parse logo uri"),
+        Url::parse("https://raw.githubusercontent.com/DimitriiTrater/trochee/main/docs/trochee-256x256.png")
+            .expect("Couldn't parse logo URI"),
         None,
     );
 
@@ -168,7 +172,7 @@ fn client_metadata() -> Raw<ClientMetadata> {
                     redirect_uris: vec![ipv4_localhost_uri, ipv6_localhost_uri],
                 }],
         client_uri), {
-            client_name: Some(Localized::new("iamb".to_owned(), [])),
+            client_name: Some(Localized::new("Trochee".to_owned(), [])),
             logo_uri: Some(logo_uri)
     });
 

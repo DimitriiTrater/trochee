@@ -34,7 +34,7 @@ use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSampl
 const RATE: u32 = 48_000;
 const FRAME: usize = 960; // 20 ms of mono PCM
 const DURATION: Duration = Duration::from_millis(20);
-pub(super) const STREAM: &str = "iamb";
+pub(super) const STREAM: &str = "trochee";
 
 pub(super) async fn ice_servers(client: &Client) -> Vec<RTCIceServer> {
     let request = client.send(Request::new());

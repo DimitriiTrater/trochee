@@ -1,13 +1,14 @@
+# Modified by DimitriiTrater for Trochee, a fork of iamb.
 [Desktop Entry]
 Categories=Network;InstantMessaging;Chat;
-Comment=A Matrix client for Vim addicts
-Exec=iamb %u
+Comment=Chat and make Matrix audio calls in the terminal
+Exec=trochee %u
 MimeType=x-scheme-handler/matrix
 GenericName=Matrix Client
 Keywords=Matrix;matrix.org;chat;communications;talk;
-Name=iamb
-Icon=iamb
+Name=Trochee
+Icon=trochee
 StartupNotify=false
 Terminal=true
-TryExec=iamb
+TryExec=trochee
 Type=Application

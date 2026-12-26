@@ -1,16 +1,17 @@
-.\" iamb(1) manual page
+.\" Modified by DimitriiTrater for Trochee, a fork of iamb.
+.\" trochee(1) manual page
 .\"
 .\" This manual page is written using the mdoc(7) macros. For more
 .\" information, see <https://manpages.bsd.lv/mdoc.html>.
 .\"
 .\" You can preview this file with:
-.\"     $ man ./docs/iamb.1
-.Dd Oct 21, 2026
-.Dt IAMB 1
+.\"     $ man ./docs/trochee.1
+.Dd December 26, 2026
+.Dt TROCHEE 1
 .Os
 .Sh NAME
-.Nm iamb
-.Nd a terminal-based client for Matrix for the Vim addict
+.Nm trochee
+.Nd a keyboard-driven Matrix client for the terminal
 .Sh SYNOPSIS
 .Nm
 .Op Fl hV
@@ -38,9 +39,11 @@ If this flag is not specified,
 then it defaults to using
 .Sy default_profile
 (see
-.Xr iamb 5 ) .
+.Xr trochee 5 ) .
 .It Fl C , Fl Fl config-directory
-Path to the directory the configuration file is located in.
+Parent of the
+.Pa trochee/
+configuration directory.
 .It Fl h , Fl Fl help
 Show the help text and quit.
 .It Fl V , Fl Fl version
@@ -124,7 +127,7 @@ Recover the encryption secrets from the backup on your homeserver, verifying thi
 .Sh "AUDIO CALL COMMANDS"
 Requires a build with the
 .Dq audio-calls
-feature and a peer supporting classic Matrix VoIP.
+feature (enabled by default) and a peer supporting classic Matrix VoIP.
 One audio call can be active at a time.
 .Bl -tag -width Ds
 .It Sy ":call"
@@ -486,7 +489,7 @@ instead of the
 .Sy default_profile
 value:
 .Bd -literal -offset indent
-$ iamb -P personal
+$ trochee -P personal
 .Ed
 .Ss Example 2: Using an alternate configuration directory
 By default,
@@ -494,15 +497,15 @@ By default,
 will use the XDG directories, but you may sometimes want to store
 your configuration elsewhere.
 .Bd -literal -offset indent
-$ iamb -C ~/src/iamb-dev/dev-config/
+$ trochee -C ~/src/trochee-dev/dev-config/
 .Ed
 .Sh "REPORTING BUGS"
 Please report bugs in
 .Nm
 or its manual pages at
-.Lk https://github.com/ulyssa/iamb/issues
+.Lk https://github.com/DimitriiTrater/trochee/issues
 .Sh "SEE ALSO"
-.Xr iamb 5
+.Xr trochee 5
 .Pp
 Extended documentation is available online at
-.Lk https://iamb.chat
+.Lk https://github.com/DimitriiTrater/trochee
