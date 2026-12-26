@@ -95,10 +95,9 @@ cargo build --locked --no-default-features --features bundled,desktop
 
 ## Origins and license
 
-Trochee is maintained independently by [DimitriiTrater](https://github.com/DimitriiTrater).
-It is based on [iamb](https://github.com/ulyssa/iamb) by Ulyssa Mello and
-contributors. The original project does not maintain or endorse this fork.
+Trochee is adapted from [iamb](https://github.com/ulyssa/iamb) by Ulyssa Mello
+and contributors. The two projects are maintained independently.
 The name refers to a trochee, the metrical opposite of an iamb.
 
-Original software copyright 2024 Ulyssa Mello. Modified by DimitriiTrater for
-Trochee. Distributed under the [Apache License, Version 2.0](LICENSE).
+Original software copyright 2024 Ulyssa Mello.
+Distributed under the [Apache License, Version 2.0](LICENSE).

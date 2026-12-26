@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Adapted by DimitriiTrater from iamb's metadata by Ulyssa, CC-BY-SA-4.0. -->
+<!-- Adapted from iamb's metadata by Ulyssa, CC-BY-SA-4.0. -->
 <component type="console-application">
   <id>io.github.DimitriiTrater.trochee</id>
   <name>Trochee</name>
   <summary>Chat and make Matrix audio calls in the terminal</summary>
   <developer id="io.github.dimitriitrater">
-    <name>DimitriiTrater</name>
+    <name>Trochee contributors</name>
   </developer>
   <metadata_license>CC-BY-SA-4.0</metadata_license>
   <project_license>Apache-2.0</project_license>

@@ -1,4 +1,4 @@
-// Modified by DimitriiTrater for Trochee, a fork of iamb.
+// Adapted from iamb.
 //! # Async Matrix Client Worker
 //!
 //! The worker thread handles asynchronous work, and can receive messages from the main thread that

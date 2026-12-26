@@ -1,4 +1,4 @@
-// Modified by DimitriiTrater for Trochee, a fork of iamb.
+// Adapted from iamb.
 //! # trochee
 //!
 //! The trochee client loops over user input and commands, and turns them into actions, [some of

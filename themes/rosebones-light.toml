@@ -1,4 +1,4 @@
-# rosebones-light theme for iamb (installation notes updated for Trochee by DimitriiTrater)
+# rosebones-light theme for iamb (installation notes adapted for Trochee)
 #
 # You can place this directly in your `~/.config/trochee/themes` directory to make it
 # discoverable, or copy its contents directly into your `config.toml`.

@@ -1,4 +1,4 @@
-// Modified by DimitriiTrater for Trochee, a fork of iamb.
+// Adapted from iamb.
 //! # Logic for loading and validating application configuration
 use std::collections::btree_map;
 use std::collections::{HashSet, hash_map};

@@ -35,4 +35,4 @@ against a real Matrix client, include its version and the result in the PR.
 
 [cargo-tarpaulin]: https://github.com/xd009642/tarpaulin
 
-<!-- Modified by DimitriiTrater for Trochee, a fork of iamb. -->
+<!-- Adapted from iamb. -->

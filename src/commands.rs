@@ -1,4 +1,4 @@
-// Modified by DimitriiTrater for Trochee, a fork of iamb.
+// Adapted from iamb.
 //! # Default Commands
 //!
 //! The command-bar commands are set up here, and trochee-specific commands are defined here. See

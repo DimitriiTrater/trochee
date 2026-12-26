@@ -1,4 +1,4 @@
-// Modified by DimitriiTrater for Trochee, a fork of iamb.
+// Adapted from iamb.
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use matrix_sdk::authentication::oauth::OAuthAuthorizationData;

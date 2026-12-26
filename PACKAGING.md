@@ -45,4 +45,4 @@ you'll want to install as part of a package:
 
 [ring-lto]: https://github.com/briansmith/ring/issues/1444
 
-<!-- Modified by DimitriiTrater for Trochee, a fork of iamb. -->
+<!-- Adapted from iamb. -->

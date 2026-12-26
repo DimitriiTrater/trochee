@@ -1,4 +1,4 @@
-// Modified by DimitriiTrater for Trochee, a fork of iamb.
+// Adapted from iamb.
 //! # Windows for the User Interface
 //!
 //! This module contains the logic for rendering windows, and handling UI actions that get

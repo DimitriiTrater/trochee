@@ -52,4 +52,4 @@ Base Directory Specification.
 
 See `trochee(1)`, `trochee(5)` or <https://github.com/DimitriiTrater/trochee>.
 
-Adapted from iamb for Trochee by DimitriiTrater.
+Adapted from iamb.

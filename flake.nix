@@ -1,4 +1,4 @@
-# Modified by DimitriiTrater for Trochee, a fork of iamb.
+# Adapted from iamb.
 {
   description = "trochee";
   nixConfig.bash-prompt = "[nix-develop]$ ";

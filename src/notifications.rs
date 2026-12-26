@@ -1,4 +1,4 @@
-// Modified by DimitriiTrater for Trochee, a fork of iamb.
+// Adapted from iamb.
 use std::time::SystemTime;
 
 use matrix_sdk::EncryptionState;

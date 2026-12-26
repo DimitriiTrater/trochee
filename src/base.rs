@@ -1,4 +1,4 @@
-// Modified by DimitriiTrater for Trochee, a fork of iamb.
+// Adapted from iamb.
 //! # Common types and utilities
 //!
 //! The types defined here get used throughout trochee.

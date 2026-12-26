@@ -1,9 +1,9 @@
-# Modified by DimitriiTrater for Trochee, a fork of iamb.
+# Adapted from iamb.
 [package]
 name = "trochee"
 version = "0.1.0-alpha.1"
 edition = "2024"
-authors = ["DimitriiTrater", "Ulyssa <git@ulyssa.dev>", "iamb contributors"]
+authors = ["Ulyssa <git@ulyssa.dev>", "iamb contributors", "Trochee contributors"]
 repository = "https://github.com/DimitriiTrater/trochee"
 homepage = "https://github.com/DimitriiTrater/trochee"
 readme = "README.md"
