@@ -1726,6 +1726,8 @@ impl ClientWorker {
 
     async fn init(&mut self, store: AsyncProgramStore) {
         self.client.add_event_handler_context(store.clone());
+        #[cfg(feature = "audio-calls")]
+        crate::calls::register(&self.client);
 
         let _ = self.client.add_event_handler(
             |ev: SyncTypingEvent, room: MatrixRoom, store: Ctx<AsyncProgramStore>| {
@@ -2112,6 +2114,10 @@ impl ClientWorker {
                     let user_id = ev.state_key;
 
                     let mut locked = store.lock().await;
+                    #[cfg(feature = "audio-calls")]
+                    if let Some(call) = &mut locked.application.call {
+                        call.check_membership(&room);
+                    }
                     let info = locked.application.get_room_info(room_id.to_owned());
                     let is_active = member_active(&ev.content.membership);
                     info.display_names.set(user_id, ev.content.displayname, is_active);

@@ -45,9 +45,9 @@ jobs:
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         reporter: 'github-check'
-        clippy_flags: --all-targets -- -D warnings
+        clippy_flags: --all-targets --features audio-calls -- -D warnings
     - name: Run tests
-      run: cargo test --locked
+      run: cargo test --locked ${{ matrix.platform == 'ubuntu-latest' && '--features audio-calls' || '' }}
 
   nix-flake-test:
     name: Flake checks ❄️

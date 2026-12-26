@@ -600,6 +600,12 @@ fn complete_cmdarg(
     *cursor = new_cursor;
 
     let mut completions = match cmd.name.as_str() {
+        #[cfg(feature = "audio-calls")]
+        "call" if args.len() == 1 => {
+            complete_choices(&args[0], &["answer", "hangup", "mute", "reject", "unmute"])
+        },
+        #[cfg(feature = "audio-calls")]
+        "call" => vec![],
         "create" => complete_iamb_create(args),
 
         "follow" => complete_choices(&args[0], &["next", "previous"]),

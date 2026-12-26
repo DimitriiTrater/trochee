@@ -18,6 +18,7 @@ build = "build.rs"
 default = ["bundled", "desktop"]
 bundled = ["matrix-sdk/bundled-sqlite"]
 desktop = ["dep:notify-rust", "modalkit/clipboard"]
+audio-calls = ["dep:miniaudio", "dep:opus", "dep:rustls", "dep:webrtc"]
 max_level_warn = ["tracing/max_level_warn"]
 max_level_error = ["tracing/max_level_error"]
 max_level_off = ["tracing/max_level_off"]
@@ -56,9 +57,11 @@ mime = "0.3.16"
 mime_guess = "2.0.4"
 nom = "8.0"
 open = "5.0.0"
+opus = { version = "0.4", optional = true }
 ratatui = { version = "0.30.2", features = ["palette", "serde"] }
 regex = "1.5"
 rpassword = "7.2"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"], optional = true }
 serde = "1.0"
 serde_json = "1.0"
 shellexpand = "3.1"
@@ -71,8 +74,16 @@ tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
 unicode-segmentation = "1.7"
 unicode-width = "0.2"
 url = {version = "2.5.8", features = ["serde"]}
+webrtc = { version = "0.14", optional = true }
 percent-encoding = "2.3.2"
 xdg = "3.0.0"
+
+# Use the supplied device bindings where available.
+[target.'cfg(all(target_arch = "x86_64", any(target_os = "linux", target_os = "macos", target_os = "windows")))'.dependencies]
+miniaudio = { package = "om-fork-miniaudio", version = "0.12.2", default-features = false, optional = true }
+
+[target.'cfg(not(all(target_arch = "x86_64", any(target_os = "linux", target_os = "macos", target_os = "windows"))))'.dependencies]
+miniaudio = { package = "om-fork-miniaudio", version = "0.12.2", optional = true }
 
 [dependencies.comrak]
 version = "1.2.0"

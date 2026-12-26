@@ -458,6 +458,8 @@ fn event_notification_body(event: &AnySyncTimelineEvent, sender_name: &str) -> O
     };
 
     match event.original_content()? {
+        #[cfg(feature = "audio-calls")]
+        AnyMessageLikeEventContent::CallInvite(_) => Some(format!("{sender_name} is calling.")),
         AnyMessageLikeEventContent::RoomMessage(message) => {
             let is_thread = matches!(message.relates_to, Some(Relation::Thread(_)));
             let body = match message.msgtype {

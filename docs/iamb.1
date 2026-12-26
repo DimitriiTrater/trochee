@@ -121,6 +121,26 @@ Request a new verification with the specified user.
 Recover the encryption secrets from the backup on your homeserver, verifying this session.
 .El
 
+.Sh "AUDIO CALL COMMANDS"
+Requires a build with the
+.Dq audio-calls
+feature and a peer supporting classic Matrix VoIP.
+One audio call can be active at a time.
+.Bl -tag -width Ds
+.It Sy ":call"
+Start an audio call in the current direct chat with two joined members.
+.It Sy ":call answer"
+Accept the incoming call using the default microphone and speakers.
+.It Sy ":call reject"
+Decline the incoming call.
+.It Sy ":call mute"
+Silence the microphone.
+.It Sy ":call unmute"
+Resume sending microphone audio.
+.It Sy ":call hangup"
+Cancel or end the call from any tab.
+.El
+
 .Sh "MESSAGE COMMANDS"
 .Bl -tag -width Ds
 .It Sy ":message"

@@ -714,6 +714,10 @@ pub enum KeysAction {
 /// See [the commands module][super::commands] for where these are usually created.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum IambAction {
+    /// Control the current audio call.
+    #[cfg(feature = "audio-calls")]
+    Call(crate::calls::CallAction),
+
     /// Perform an action against the homeserver.
     Homeserver(HomeserverAction),
 
@@ -812,6 +816,8 @@ impl From<TimelineAction> for IambAction {
 impl ApplicationAction for IambAction {
     fn is_edit_sequence(&self, _: &EditContext) -> SequenceStatus {
         match self {
+            #[cfg(feature = "audio-calls")]
+            IambAction::Call(..) => SequenceStatus::Break,
             IambAction::ChangeTheme(..) => SequenceStatus::Break,
             IambAction::ClearUnreads => SequenceStatus::Break,
             IambAction::Homeserver(..) => SequenceStatus::Break,
@@ -832,6 +838,8 @@ impl ApplicationAction for IambAction {
 
     fn is_last_action(&self, _: &EditContext) -> SequenceStatus {
         match self {
+            #[cfg(feature = "audio-calls")]
+            IambAction::Call(..) => SequenceStatus::Atom,
             IambAction::ChangeTheme(..) => SequenceStatus::Atom,
             IambAction::ClearUnreads => SequenceStatus::Atom,
             IambAction::Homeserver(..) => SequenceStatus::Atom,
@@ -852,6 +860,8 @@ impl ApplicationAction for IambAction {
 
     fn is_last_selection(&self, _: &EditContext) -> SequenceStatus {
         match self {
+            #[cfg(feature = "audio-calls")]
+            IambAction::Call(..) => SequenceStatus::Ignore,
             IambAction::ChangeTheme(..) => SequenceStatus::Ignore,
             IambAction::ClearUnreads => SequenceStatus::Ignore,
             IambAction::Homeserver(..) => SequenceStatus::Ignore,
@@ -872,6 +882,8 @@ impl ApplicationAction for IambAction {
 
     fn is_switchable(&self, _: &EditContext) -> bool {
         match self {
+            #[cfg(feature = "audio-calls")]
+            IambAction::Call(..) => false,
             IambAction::ChangeTheme(..) => false,
             IambAction::ClearUnreads => false,
             IambAction::Homeserver(..) => false,
@@ -2570,6 +2582,10 @@ impl RoomNeeds {
 
 /// The main application state.
 pub struct ChatStore {
+    /// The current call, shared by all tabs.
+    #[cfg(feature = "audio-calls")]
+    pub call: Option<crate::calls::Call>,
+
     /// `:`-commands
     pub cmds: ProgramCommands,
 
@@ -2642,6 +2658,8 @@ impl ChatStore {
         let cmds = crate::commands::setup_commands(&settings.aliases)?;
 
         let store = ChatStore {
+            #[cfg(feature = "audio-calls")]
+            call: None,
             worker,
             settings,
             previews,

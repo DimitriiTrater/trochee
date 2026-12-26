@@ -25,6 +25,28 @@ use crate::prelude::*;
 type ProgContext = CommandContext;
 type ProgResult = CommandResult<ProgramCommand>;
 
+#[cfg(feature = "audio-calls")]
+fn iamb_call(desc: CommandDescription, ctx: &mut ProgContext) -> ProgResult {
+    use crate::calls::CallAction;
+
+    let args = desc.arg.strings()?;
+    let act = match args.as_slice() {
+        [] => CallAction::Start,
+        [op] => {
+            match op.as_str() {
+                "answer" => CallAction::Answer,
+                "reject" => CallAction::Reject,
+                "hangup" => CallAction::Hangup,
+                "mute" => CallAction::Mute(true),
+                "unmute" => CallAction::Mute(false),
+                _ => return Err(CommandError::InvalidArgument),
+            }
+        },
+        _ => return Err(CommandError::InvalidArgument),
+    };
+    Ok(CommandStep::Continue(IambAction::Call(act).into(), ctx.context.clone()))
+}
+
 /// Convert strings the user types into a tag name.
 fn tag_name(name: String) -> Result<TagName, CommandError> {
     let tag = match name.to_lowercase().as_str() {
@@ -1166,6 +1188,8 @@ fn iamb_logout(desc: CommandDescription, ctx: &mut ProgContext) -> ProgResult {
 }
 
 pub fn add_iamb_commands(cmds: &mut ProgramCommands) {
+    #[cfg(feature = "audio-calls")]
+    cmds.add_command(ProgramCommand { name: "call".into(), aliases: vec![], f: iamb_call });
     cmds.add_command(ProgramCommand {
         name: "cancel".into(),
         aliases: vec![],
@@ -1374,6 +1398,29 @@ mod tests {
 
         assert_eq!(cmds.input_cmd("c", ctx.clone()).unwrap(), expected);
         assert_eq!(cmds.input_cmd("cc", ctx.clone()).unwrap(), expected);
+    }
+
+    #[cfg(feature = "audio-calls")]
+    #[test]
+    fn test_cmd_call() {
+        use crate::calls::CallAction;
+
+        let mut cmds = setup_test_commands();
+        let ctx = EditContext::default();
+        for (cmd, act) in [
+            (":call", CallAction::Start),
+            (":call answer", CallAction::Answer),
+            (":call reject", CallAction::Reject),
+            (":call hangup", CallAction::Hangup),
+            (":call mute", CallAction::Mute(true)),
+            (":call unmute", CallAction::Mute(false)),
+        ] {
+            let result = cmds.input_cmd(cmd, ctx.clone()).unwrap();
+            assert_eq!(result, vec![(IambAction::Call(act).into(), ctx.clone())]);
+        }
+        for cmd in [":call video", ":call answer now"] {
+            assert!(cmds.input_cmd(cmd, ctx.clone()).is_err());
+        }
     }
 
     #[test]

@@ -60,6 +60,8 @@ use crate::windows::IambWindow;
 use crate::worker::{ClientWorker, LoginStyle, create_room};
 
 mod base;
+#[cfg(feature = "audio-calls")]
+mod calls;
 mod commands;
 mod completions;
 mod config;
@@ -300,6 +302,9 @@ impl Application {
         let sstate = &mut self.screen;
         let term = &mut self.terminal;
 
+        #[cfg(feature = "audio-calls")]
+        let banner = calls::banner(&mut store.application.call, |msg| sstate.push_info(msg));
+
         if store.application.ring_bell {
             store.application.ring_bell = term.backend_mut().write_all(&[7]).is_err();
         }
@@ -316,6 +321,16 @@ impl Application {
 
         term.draw(|f| {
             let area = f.area();
+            #[cfg(feature = "audio-calls")]
+            let area = if let Some(text) = banner &&
+                area.height > 1
+            {
+                let line = Paragraph::new(text).style(theme.tabs.title_focused);
+                f.render_widget(line, Rect::new(area.x, area.y, area.width, 1));
+                Rect::new(area.x, area.y + 1, area.width, area.height - 1)
+            } else {
+                area
+            };
 
             let modestr = bindings.show_mode();
             let cursor = bindings.get_cursor_hint();
@@ -581,6 +596,20 @@ impl Application {
         }
 
         let info = match action {
+            #[cfg(feature = "audio-calls")]
+            IambAction::Call(act) => {
+                let room = if act == calls::CallAction::Start {
+                    let IambWindow::Room(state) = self.screen.current_window_mut()? else {
+                        return Err(IambError::NoSelectedRoom.into());
+                    };
+                    let id = state.id(store).ok_or(IambError::NoSelectedRoom)?;
+                    Some(store.application.get_joined_room(id).ok_or(IambError::NotJoined)?)
+                } else {
+                    None
+                };
+                calls::command(&mut store.application.call, act, room)?;
+                None
+            },
             IambAction::ChangeTheme(theme) => {
                 let Some(theme) = store.application.settings.themes.get(&theme) else {
                     let err = format!("Unknown theme: {theme:?}");
@@ -843,6 +872,8 @@ impl Application {
                 Ok(vec![])
             },
             HomeserverAction::Logout(user, true) => {
+                #[cfg(feature = "audio-calls")]
+                calls::shutdown(store.application.call.take()).await;
                 self.worker.logout(user)?;
                 let flags = CloseFlags::QUIT | CloseFlags::FORCE;
                 let act = TabAction::Close(TabTarget::All, flags);
@@ -1181,15 +1212,18 @@ async fn run(
     let mut application = Application::new(settings, store, initial_room)
         .await
         .inspect_err(|_| restore_tty(enable_enhanced_keys, enable_mouse))?;
-    application
-        .run()
-        .await
-        .inspect_err(|_| restore_tty(enable_enhanced_keys, enable_mouse))?;
+    let result = application.run().await;
 
     // Clean up the terminal on exit.
     restore_tty(enable_enhanced_keys, enable_mouse);
 
-    Ok(())
+    #[cfg(feature = "audio-calls")]
+    {
+        let call = application.store.lock().await.application.call.take();
+        calls::shutdown(call).await;
+    }
+
+    Ok(result?)
 }
 
 fn setup_logging(settings: &ApplicationSettings) -> tracing_appender::non_blocking::WorkerGuard {

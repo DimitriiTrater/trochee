@@ -21,6 +21,7 @@
 - Send Markdown, HTML or plaintext messages
 - Creating, joining, and leaving rooms
 - Sending and accepting room invitations
+- One-to-one audio calls (optional `audio-calls` feature)
 - Editing, redacting, and reacting to messages
 - Custom keybindings
 - Multiple profiles
@@ -86,11 +87,29 @@ system's SQLite instead of using a bundled SQLite.
 
 - `bundled`: use bundled SQLite instead of system library (default)
 - `desktop`: enable desktop notifications and clipboard support (default)
+- `audio-calls`: enable Matrix VoIP audio calls using WebRTC, Opus and the system audio devices
 - `max_level_warn`: disable support for more verbose logging than the default `warn` level
 - `max_level_error`: disable support for more verbose logging than the `error` level
 - `max_level_off`: disable all logs at compile time
 - `chafa-dyn`: use [chafa](https://hpjansson.org/chafa/) as a dynamic library for halfblock rendering
 - `chafa-static`: use [chafa](https://hpjansson.org/chafa/) as a static library for halfblock rendering
+
+### Audio calls
+
+Build with `cargo install --locked --path . --features audio-calls`.
+The build needs a C compiler and CMake to build Opus. Targets without
+pre-generated miniaudio bindings also need libclang.
+
+Open a direct chat with two joined members and run `:call`. An incoming call
+appears at the top of the screen in every tab. Use `:call answer` or
+`:call reject`, `:call mute` / `:call unmute` and `:call hangup` from any tab.
+The default microphone and speakers open when the call connects.
+
+Both clients need to support classic Matrix VoIP (`m.call.*`) with Opus.
+This feature does not join MatrixRTC/Element Call conferences. WebRTC can
+connect directly (revealing your IP address to the peer) or use the TURN
+server provided by your homeserver. Without TURN, some networks may prevent
+the call from connecting.
 
 ## Installation (via `crates.io`)
 
