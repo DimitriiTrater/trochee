@@ -79,11 +79,12 @@ webrtc = { version = "0.14", optional = true }
 percent-encoding = "2.3.2"
 xdg = "3.0.0"
 
-# Use the supplied device bindings where available.
-[target.'cfg(all(target_arch = "x86_64", any(target_os = "linux", target_os = "macos", target_os = "windows")))'.dependencies]
+# The bundled Windows bindings in om-fork-ep-miniaudio-sys 2.6.2 are stale.
+# Use pre-generated bindings only on x86_64 Linux and macOS.
+[target.'cfg(all(target_arch = "x86_64", any(target_os = "linux", target_os = "macos")))'.dependencies]
 miniaudio = { package = "om-fork-miniaudio", version = "0.12.2", default-features = false, optional = true }
 
-[target.'cfg(not(all(target_arch = "x86_64", any(target_os = "linux", target_os = "macos", target_os = "windows"))))'.dependencies]
+[target.'cfg(not(all(target_arch = "x86_64", any(target_os = "linux", target_os = "macos"))))'.dependencies]
 miniaudio = { package = "om-fork-miniaudio", version = "0.12.2", optional = true }
 
 [dependencies.comrak]

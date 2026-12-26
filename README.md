@@ -18,7 +18,9 @@ direct chat and keep talking while you switch tabs.
 ## Build and run
 
 Install Rust 1.96 or newer with [rustup](https://rustup.rs/), a C/C++ toolchain
-and CMake. Platforms without pre-generated miniaudio bindings also need libclang.
+and CMake. On x86-64 Linux and macOS, Trochee uses pre-generated miniaudio
+bindings. On other targets, including Windows, install LLVM with libclang
+(20 or 21 recommended) to generate the bindings during the build.
 
 ```sh
 git clone https://github.com/DimitriiTrater/trochee.git
