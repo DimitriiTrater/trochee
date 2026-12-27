@@ -13,7 +13,7 @@ threads, spaces, image previews and multiple profiles. You can start a voice
 call in a direct chat and keep talking while you switch tabs.
 
 **Status: alpha.** See the
-[roadmap](#roadmap) and [report issues here](https://github.com/DimitriiTrater/trochee/issues).
+[roadmap](ROADMAP.md) and [report issues here](https://github.com/DimitriiTrater/trochee/issues).
 
 ## Build and run
 
@@ -118,8 +118,10 @@ cargo build --locked --no-default-features --features bundled,desktop
 
 ## Roadmap
 
-- Add ringing feedback and audio device selection.
-- Test call interoperability across more Matrix clients and networks.
+Next up: a chat buffer picker and Helix-style hints for built-in and custom
+keybindings. The [roadmap](ROADMAP.md) covers the remaining alpha milestones,
+beta testing and the criteria for `0.1.0-rc.1`. MatrixRTC, group calls, Jitsi
+and terminal video are planned for later releases.
 
 ## Origins and license
 
