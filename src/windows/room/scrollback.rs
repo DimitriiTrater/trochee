@@ -1,12 +1,7 @@
 // Adapted from iamb.
 //! Message scrollback
 use modalkit::actions::{
-    CursorAction,
-    EditAction,
-    EditorActions,
-    HistoryAction,
-    Searchable,
-    SelectionAction,
+    CursorAction, EditAction, EditorActions, HistoryAction, Searchable, SelectionAction,
 };
 use modalkit::editing::cursor::{CursorGroup, CursorState};
 use modalkit::editing::history::HistoryList;
@@ -397,13 +392,13 @@ impl ScrollbackState {
             },
             MoveType::BufferPos(MovePosition::Middle) => None,
             MoveType::BufferPos(MovePosition::End) => Some(MessageCursor::latest()),
-            MoveType::FinalNonBlank(dir) |
-            MoveType::FirstWord(dir) |
-            MoveType::Line(dir) |
-            MoveType::ScreenLine(dir) |
-            MoveType::ParagraphBegin(dir) |
-            MoveType::SectionBegin(dir) |
-            MoveType::SectionEnd(dir) => {
+            MoveType::FinalNonBlank(dir)
+            | MoveType::FirstWord(dir)
+            | MoveType::Line(dir)
+            | MoveType::ScreenLine(dir)
+            | MoveType::ParagraphBegin(dir)
+            | MoveType::SectionBegin(dir)
+            | MoveType::SectionEnd(dir) => {
                 let thread = self.get_thread(info)?;
 
                 match dir {
@@ -645,11 +640,9 @@ impl EditorActions<ProgramContext, ProgramStore, IambInfo> for ScrollbackState {
                         return Ok(None);
                     },
                     EditTarget::Boundary(rt, inc, term, count) => {
-                        self.range(key, rt, *inc, count, ctx, info).map(|r| {
-                            match term {
-                                MoveTerminus::Beginning => r.start,
-                                MoveTerminus::End => r.end,
-                            }
+                        self.range(key, rt, *inc, count, ctx, info).map(|r| match term {
+                            MoveTerminus::Beginning => r.start,
+                            MoveTerminus::End => r.end,
                         })
                     },
                     EditTarget::CharJump(mark) | EditTarget::LineJump(mark) => {
@@ -1288,7 +1281,7 @@ fn render_jump_to_recent(area: Rect, buf: &mut Buffer, focused: bool) -> Rect {
     let bar = Rect::new(area.x, area.y + top.height, area.width, 1);
     let msg = vec![
         Span::raw("Use "),
-        Span::styled("G", Style::default().add_modifier(StyleModifier::BOLD)),
+        Span::styled("ge", Style::default().add_modifier(StyleModifier::BOLD)),
         Span::raw(if focused { "" } else { " in scrollback" }),
         Span::raw(" to jump to latest message"),
     ];
@@ -1428,8 +1421,8 @@ impl StatefulWidget for Scrollback<'_> {
 
         for (key, item) in thread.range(&corner_key..) {
             let sel = key == cursor_key;
-            let selected = sel ||
-                state.anchor.as_ref().is_some_and(|anchor| {
+            let selected = sel
+                || state.anchor.as_ref().is_some_and(|anchor| {
                     (anchor.min(cursor_key)..=anchor.max(cursor_key)).contains(&key)
                 });
 
@@ -1505,8 +1498,8 @@ impl StatefulWidget for Scrollback<'_> {
                     .map(|(backend, msg_x, _)| (x + msg_x, y as i16, backend)),
             );
 
-            if key == cursor_key &&
-                row == usize::from(includes_date_line) + usize::from(includes_trackbar)
+            if key == cursor_key
+                && row == usize::from(includes_date_line) + usize::from(includes_trackbar)
             {
                 state.term_cursor = (x, y);
             }
@@ -1642,11 +1635,14 @@ mod tests {
                 .need_load
                 .room_needs()
                 .collect::<Vec<(OwnedRoomId, Need)>>(),
-            vec![(room_id.clone(), Need {
-                messages: Some(Vec::new()),
-                members: false,
-                pinned: false
-            })]
+            vec![(
+                room_id.clone(),
+                Need {
+                    messages: Some(Vec::new()),
+                    members: false,
+                    pinned: false
+                }
+            )]
         );
 
         // Search forward twice to MSG1.
@@ -1929,23 +1925,21 @@ mod tests {
 
     #[tokio::test]
     async fn test_draw_marks_room_read() {
-        let draw_focused_room = |read_receipt_send| {
-            async move {
-                let mut store = mock_store().await;
-                store.application.settings.tunables.read_receipt_send = read_receipt_send;
+        let draw_focused_room = |read_receipt_send| async move {
+            let mut store = mock_store().await;
+            store.application.settings.tunables.read_receipt_send = read_receipt_send;
 
-                let mut scrollback = ScrollbackState::new(TEST_ROOM1_ID.clone(), None);
-                let area = Rect::new(0, 0, 60, 6);
-                let mut buffer = Buffer::empty(area);
+            let mut scrollback = ScrollbackState::new(TEST_ROOM1_ID.clone(), None);
+            let area = Rect::new(0, 0, 60, 6);
+            let mut buffer = Buffer::empty(area);
 
-                Scrollback::new(&mut store).focus(true).room_focus(true).render(
-                    area,
-                    &mut buffer,
-                    &mut scrollback,
-                );
+            Scrollback::new(&mut store).focus(true).room_focus(true).render(
+                area,
+                &mut buffer,
+                &mut scrollback,
+            );
 
-                store
-            }
+            store
         };
 
         // Rendering a focused room at the latest message updates the read receipt,
