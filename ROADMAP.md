@@ -9,9 +9,9 @@ for shipped features.
 
 | Target | What needs to be ready |
 | --- | --- |
-| `0.1.0-alpha.2` | Buffer picker and Helix-style key hints |
+| `0.1.0-alpha.2` | Buffer picker, Helix-style key hints and command completion |
 | `0.1.0-alpha.3` | Dockable chat tree and Matrix user profiles |
-| `0.1.0-alpha.4` | Slash command completion, highlighting and incoming effects |
+| `0.1.0-alpha.4` | Slash command highlighting and incoming effects |
 | `0.1.0-alpha.5` | Voice message playback, live audio device switching and audible ringing |
 | `0.1.0-beta.1` | Feature freeze and daily-use testing |
 | `0.1.0-beta.2` | Fixes from testing, compatibility and upgrade checks |
@@ -30,6 +30,8 @@ publish another alpha or beta with a new version and tag.
 - [ ] Test prefix hints in a small terminal with custom macros, with the delay
       set to zero and with hints disabled. Check `w h/j/k/l` with `window_first`
       enabled and `wd` / `v2wd` with the default keymap.
+- [ ] Try `:` and `/` in split panes. In Insert mode, verify that `/con` and
+      Tab complete `/confetti ` and that only the typed message is sent.
 
 **Ready when:** switching between three chats in two panes preserves an
 unfinished reply and its reading position. A custom `Space w a` binding for
@@ -56,14 +58,13 @@ Matrix ID and return to the chat without losing your draft or reading position.
 
 ### `0.1.0-alpha.4` — Slash commands and incoming effects
 
-- [ ] Highlight recognised `/commands` in the composer and show completions,
-      arguments and examples. Keep these separate from `:` client commands.
+- [ ] Highlight recognised `/commands` in the draft while typing the message body.
 - [ ] Render hearts, confetti and fireworks first, followed by rain, snow and
       space invaders. Keep the message readable while the effect plays.
 - [ ] Provide a static fallback and a setting to disable animations. Do not
       replay effects when loading history, scrolling or redrawing the screen.
 
-**Ready when:** typing `/con` suggests `/confetti`. A new `/confetti Hello`
+**Ready when:** `/confetti` remains highlighted in the draft. A new `/confetti Hello`
 message from Element plays once, and `Hello` remains readable with animations off.
 
 ### `0.1.0-alpha.5` — Voice messages and audio devices

@@ -2639,6 +2639,9 @@ pub struct ChatStore {
     /// Last draw time, used to match with RoomInfo's draw_last.
     pub draw_curr: Option<Instant>,
 
+    /// Whether the focused composer can show inline completions on this frame.
+    pub draw_insert: bool,
+
     /// Whether to ring the terminal bell on the next redraw.
     pub ring_bell: bool,
 
@@ -2682,6 +2685,7 @@ impl ChatStore {
             need_load: Default::default(),
             sync_info: Default::default(),
             draw_curr: None,
+            draw_insert: false,
             ring_bell: false,
             draw_error: None,
             focused: true,

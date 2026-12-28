@@ -1,9 +1,11 @@
-//! Live command names above the `:` prompt. The command bar owns all editing.
+//! Live command names above the `:` prompt and slash commands above a draft.
 use modalkit::actions::CommandBarAction;
+use modalkit_ratatui::textbox::TextBoxState;
 use ratatui::Frame;
 use ratatui::widgets::{Block, Borders, Clear};
 
-use crate::completions::command_names;
+use crate::completions::{command_names, slash_prefix};
+use crate::message::slash_commands;
 use crate::prelude::*;
 
 const MAX_ROWS: usize = 10;
@@ -54,64 +56,120 @@ impl CommandMenu {
             return;
         };
         let prefix = self.cycling.as_deref().unwrap_or(&input);
-        let mut names = command_names(prefix, &store.application);
+        let names = command_names(prefix, &store.application);
         if names.is_empty() {
             return;
         }
 
         let selected = names.iter().position(|name| name == &input);
         // Show alias targets when filtering, without changing column widths on Tab.
-        if !prefix.is_empty() {
-            for name in &mut names {
-                if let Ok(cmd) = store.application.cmds.get(name) &&
-                    cmd.name != *name
+        let names = names
+            .into_iter()
+            .map(|mut name| {
+                if !prefix.is_empty() &&
+                    let Ok(cmd) = store.application.cmds.get(&name) &&
+                    cmd.name != name
                 {
                     name.push_str(" → ");
                     name.push_str(&cmd.name);
                 }
-            }
-        }
+                Line::from(name)
+            })
+            .collect::<Vec<_>>();
 
-        // Fill down each column in Tab order, keeping the prompt on the last row.
-        let header = u16::from(area.height >= 3);
-        let rows = names.len().min(MAX_ROWS).min(usize::from(area.height - 1 - header));
-        let columns = names.len().div_ceil(rows);
-        let width = usize::from(area.width);
-        let longest = names.iter().map(|s| s.width()).max().unwrap();
-        let visible = columns.min((width / (longest + COLUMN_GAP)).max(1));
-        let stride = (width / visible).min(MAX_STRIDE.max(longest + COLUMN_GAP));
-        let page = selected.unwrap_or(0) / (rows * visible);
-        let first_column = (page * visible).min(columns - visible);
-        let first = first_column * rows;
-        let rect = Rect::new(area.x, area.bottom() - 1 - rows as u16, area.width, rows as u16);
-        let theme = &store.application.settings.theme;
-        if header > 0 {
-            let title = format!(" Commands · {} ", names.len());
-            let keys = " Tab / Shift-Tab ";
-            let show_keys = title.width() + keys.width() + 2 <= width;
-            let mut block = Block::default()
-                .borders(Borders::TOP)
-                .style(theme.cmdbar.default)
-                .border_style(theme.windows.border_focused)
-                .title(title);
-            if show_keys {
-                block = block.title(Line::from(keys).right_aligned());
+        let area = Rect::new(area.x, area.y, area.width, area.height - 1);
+        draw_grid(
+            frame.buffer_mut(),
+            area,
+            &store.application.settings.theme,
+            "Commands",
+            &names,
+            selected,
+        );
+    }
+}
+
+// While cycling, the editor holds the initial prefix and the inserted command
+// already has a trailing space. The first typed character ends completion.
+pub fn slash_menu_prefix(editor: &mut TextBoxState<IambInfo>) -> Option<String> {
+    if let Some(list) = editor.get_completions() {
+        return list.prefix.starts_with('/').then_some(list.prefix);
+    }
+    slash_prefix(&editor.get(), &editor.get_cursor())
+}
+
+pub fn draw_slash_menu(
+    buf: &mut Buffer,
+    area: Rect,
+    theme: &ThemeValues,
+    editor: &mut TextBoxState<IambInfo>,
+) {
+    let Some(prefix) = slash_menu_prefix(editor) else {
+        return;
+    };
+    let selected = editor.get_completions().and_then(|list| list.selected);
+    let names = slash_commands(&prefix)
+        .map(|(name, example)| {
+            let mut line =
+                Line::from(Span::styled(name, Style::default().add_modifier(StyleModifier::BOLD)));
+            if name.width() + example.width() < usize::from(area.width) {
+                line.push_span(" ");
+                line.push_span(example);
             }
-            let bar = Rect::new(rect.x, rect.y - 1, rect.width, 1);
-            frame.render_widget(Clear, bar);
-            frame.render_widget(block, bar);
+            line
+        })
+        .collect::<Vec<_>>();
+    draw_grid(buf, area, theme, "Message commands", &names, selected);
+}
+
+fn draw_grid(
+    buf: &mut Buffer,
+    area: Rect,
+    theme: &ThemeValues,
+    title: &str,
+    names: &[Line<'_>],
+    selected: Option<usize>,
+) {
+    if area.is_empty() || names.is_empty() {
+        return;
+    }
+    // Fill down each column in Tab order.
+    let header = u16::from(area.height >= 2);
+    let rows = names.len().min(MAX_ROWS).min(usize::from(area.height - header));
+    let columns = names.len().div_ceil(rows);
+    let width = usize::from(area.width);
+    let longest = names.iter().map(|s| s.width()).max().unwrap();
+    let visible = columns.min((width / (longest + COLUMN_GAP)).max(1));
+    let stride = (width / visible).min(MAX_STRIDE.max(longest + COLUMN_GAP));
+    let page = selected.unwrap_or(0) / (rows * visible);
+    let first_column = (page * visible).min(columns - visible);
+    let first = first_column * rows;
+    let rect = Rect::new(area.x, area.bottom() - rows as u16, area.width, rows as u16);
+    if header > 0 {
+        let title = format!(" {title} · {} ", names.len());
+        let keys = " Tab / Shift-Tab ";
+        let show_keys = title.width() + keys.width() + 2 <= width;
+        let mut block = Block::default()
+            .borders(Borders::TOP)
+            .style(theme.cmdbar.default)
+            .border_style(theme.windows.border_focused)
+            .title(title);
+        if show_keys {
+            block = block.title(Line::from(keys).right_aligned());
         }
-        frame.render_widget(Clear, rect);
-        let buf = frame.buffer_mut();
-        buf.set_style(rect, theme.cmdbar.completions);
-        for (i, name) in names.iter().skip(first).take(visible * rows).enumerate() {
-            let x = rect.x + (i / rows * stride) as u16;
-            let y = rect.y + (i % rows) as u16;
-            buf.set_stringn(x, y, name, stride, theme.cmdbar.completions);
-            if selected == Some(first + i) {
-                let cell = Rect::new(x, y, stride as u16, 1);
-                buf.set_style(cell, theme.completion.selected.add_modifier(StyleModifier::BOLD));
-            }
+        let bar = Rect::new(rect.x, rect.y - 1, rect.width, 1);
+        Clear.render(bar, buf);
+        block.render(bar, buf);
+    }
+    Clear.render(rect, buf);
+    buf.set_style(rect, theme.cmdbar.completions);
+    for (i, name) in names.iter().skip(first).take(visible * rows).enumerate() {
+        let x = rect.x + (i / rows * stride) as u16;
+        let y = rect.y + (i % rows) as u16;
+        buf.set_line(x, y, name, stride as u16);
+        if selected == Some(first + i) {
+            let cell = Rect::new(x, y, stride as u16, 1);
+            buf.set_style(cell, theme.completion.selected.add_modifier(StyleModifier::BOLD));
         }
     }
 }
@@ -207,8 +265,12 @@ mod tests {
             assert!(terminal.backend().cursor_visible());
             assert_eq!(bar.get_text(), original);
             let cells = terminal.backend().buffer().content();
-            let text: String =
-                cells[..cells.len() - width as usize].iter().map(|c| c.symbol()).collect();
+            let text = cells
+                .chunks(width as usize)
+                .take(usize::from(height - 1))
+                .map(|row| row.iter().map(|c| c.symbol()).collect::<String>())
+                .collect::<Vec<_>>()
+                .join("\n");
             (text, original.trim_end_matches('\n').to_owned())
         };
 

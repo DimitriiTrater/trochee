@@ -49,6 +49,7 @@ mod state;
 
 pub mod poll;
 
+pub(crate) use self::compose::slash_commands;
 pub use self::compose::{text_to_message, text_to_text_message_event_content};
 pub use self::html::TreeGenState;
 

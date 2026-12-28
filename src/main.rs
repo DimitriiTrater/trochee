@@ -380,6 +380,8 @@ impl Application {
             let hide_cursor = !dialogstr.is_empty();
 
             store.application.draw_curr = Some(Instant::now());
+            store.application.draw_insert =
+                cursor.get_insert_style().is_some() && !hide_cursor && self.picker.is_none();
             let screen = Screen::new(store)
                 .show_dialog(dialogstr)
                 .show_mode(modestr)

@@ -4,11 +4,6 @@ use std::sync::Arc;
 use comrak::options::{BrokenLinkReference, Options};
 use comrak::{ResolvedReference, markdown_to_html};
 use matrix_sdk::ruma::events::room::message::{EmoteMessageEventContent, TextMessageEventContent};
-use nom::branch::alt;
-use nom::bytes::complete::tag;
-use nom::character::complete::space0;
-use nom::combinator::value;
-use nom::{IResult, Parser as _};
 
 use crate::config::MarkupFormat;
 use crate::prelude::*;
@@ -57,7 +52,7 @@ enum SlashCommand {
     /// Send a message with snowfall effects in clients that show them.
     Snowfall,
 
-    /// Send a message with heart effects in clients that show them.
+    /// Send a message with space invaders in clients that show them.
     SpaceInvaders,
 }
 
@@ -123,35 +118,36 @@ impl From<MarkupFormat> for SlashCommand {
     }
 }
 
-fn parse_slash_command_inner(input: &str) -> IResult<&str, SlashCommand> {
-    let (input, _) = space0(input)?;
-    let (input, slash) = alt((
-        value(SlashCommand::Emote, tag("/me ")),
-        value(SlashCommand::Html, tag("/h ")),
-        value(SlashCommand::Html, tag("/html ")),
-        value(SlashCommand::Plaintext, tag("/p ")),
-        value(SlashCommand::Plaintext, tag("/plain ")),
-        value(SlashCommand::Plaintext, tag("/plaintext ")),
-        value(SlashCommand::Markdown, tag("/md ")),
-        value(SlashCommand::Markdown, tag("/markdown ")),
-        value(SlashCommand::Confetti, tag("/confetti ")),
-        value(SlashCommand::Fireworks, tag("/fireworks ")),
-        value(SlashCommand::Hearts, tag("/hearts ")),
-        value(SlashCommand::Rainfall, tag("/rainfall ")),
-        value(SlashCommand::Snowfall, tag("/snowfall ")),
-        value(SlashCommand::SpaceInvaders, tag("/spaceinvaders ")),
-    ))
-    .parse(input)?;
-    let (input, _) = space0(input)?;
+// Sending, completion and inline examples share the same spellings and aliases.
+const SLASH_COMMANDS: &[(&str, SlashCommand, &str)] = &[
+    ("/confetti", SlashCommand::Confetti, "Congratulations!"),
+    ("/fireworks", SlashCommand::Fireworks, "Happy New Year!"),
+    ("/hearts", SlashCommand::Hearts, "Love you!"),
+    ("/html", SlashCommand::Html, "<b>Hello</b>"),
+    ("/markdown", SlashCommand::Markdown, "**Hello**"),
+    ("/me", SlashCommand::Emote, "waves"),
+    ("/plaintext", SlashCommand::Plaintext, "*literal text*"),
+    ("/rainfall", SlashCommand::Rainfall, "Bring an umbrella"),
+    ("/snowfall", SlashCommand::Snowfall, "Let it snow!"),
+    ("/spaceinvaders", SlashCommand::SpaceInvaders, "Incoming!"),
+    ("/h", SlashCommand::Html, "<b>Hello</b>"),
+    ("/md", SlashCommand::Markdown, "**Hello**"),
+    ("/p", SlashCommand::Plaintext, "*literal text*"),
+    ("/plain", SlashCommand::Plaintext, "*literal text*"),
+];
 
-    Ok((input, slash))
+pub(crate) fn slash_commands(
+    prefix: &str,
+) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
+    SLASH_COMMANDS
+        .iter()
+        .filter_map(move |&(name, _, example)| name.starts_with(prefix).then_some((name, example)))
 }
 
-fn parse_slash_command(input: &str) -> anyhow::Result<(&str, SlashCommand)> {
-    match parse_slash_command_inner(input) {
-        Ok(input) => Ok(input),
-        Err(e) => Err(anyhow::anyhow!("Failed to parse slash command: {e}")),
-    }
+fn parse_slash_command(input: &str) -> Option<(&str, SlashCommand)> {
+    let (name, body) = input.trim_start_matches([' ', '\t']).split_once(' ')?;
+    let (_, command, _) = SLASH_COMMANDS.iter().find(|(key, _, _)| *key == name)?;
+    Some((body.trim_start_matches([' ', '\t']), command.clone()))
 }
 
 /// Check whether this character is not used for markup in Markdown.
@@ -199,8 +195,8 @@ pub fn text_to_message(
     input: Cow<'_, str>,
     default_markup: MarkupFormat,
 ) -> RoomMessageEventContent {
-    let (rest, slash) = parse_slash_command(&input)
-        .unwrap_or_else(|_| (&input, SlashCommand::from(default_markup)));
+    let (rest, slash) =
+        parse_slash_command(&input).unwrap_or_else(|| (&input, SlashCommand::from(default_markup)));
 
     let msg = slash
         .to_message(rest)
@@ -214,8 +210,8 @@ pub fn text_to_text_message_event_content(
     input: String,
     default_markup: MarkupFormat,
 ) -> Option<TextMessageEventContent> {
-    let (rest, slash) = parse_slash_command(&input)
-        .unwrap_or_else(|_| (&input, SlashCommand::from(default_markup)));
+    let (rest, slash) =
+        parse_slash_command(&input).unwrap_or_else(|| (&input, SlashCommand::from(default_markup)));
 
     let content = match slash {
         SlashCommand::Html => TextMessageEventContent::html(rest, rest),

@@ -21,6 +21,30 @@ pub fn composer_command(
     store: &mut ProgramStore,
 ) -> EditResult<EditInfo, IambInfo> {
     match act {
+        EditorAction::Complete(CompletionStyle::List(dir, _), CompletionType::Auto, display) => {
+            if crate::completions::slash_menu_prefix(editor).is_some() {
+                // The live grid renders this list instead of modalkit's generic popup.
+                let complete = EditorAction::Complete(
+                    CompletionStyle::List(*dir, false),
+                    CompletionType::Auto,
+                    CompletionDisplay::None,
+                );
+                editor.editor_command(&complete, ctx, store)
+            } else if matches!(display, CompletionDisplay::None) {
+                // Tab remains literal outside slash commands; Shift-Tab does nothing.
+                if *dir == MoveDir1D::Previous {
+                    return Ok(None);
+                }
+                let tab = InsertTextAction::Type(
+                    Char::Single('\t').into(),
+                    MoveDir1D::Previous,
+                    1.into(),
+                );
+                editor.editor_command(&tab.into(), ctx, store)
+            } else {
+                editor.editor_command(act, ctx, store)
+            }
+        },
         EditorAction::Edit(op, EditTarget::Motion(MoveType::LinePos(MovePosition::End), _))
             if ctx.resolve(op).is_motion() && ctx.get_insert_style().is_none() =>
         {

@@ -7,10 +7,11 @@ use modalkit::editing::cursor::Cursor;
 use modalkit::env::vim::command::CommandDescription;
 
 use crate::base::MATRIX_ID_WORD;
+use crate::message::slash_commands;
 use crate::prelude::*;
 
 mod menu;
-pub use menu::CommandMenu;
+pub use menu::{CommandMenu, draw_slash_menu, slash_menu_prefix};
 
 mod parse {
     use nom::branch::alt;
@@ -734,6 +735,30 @@ fn complete_cmdbar(text: &EditRope, cursor: &mut Cursor, store: &ChatStore) -> V
     complete_cmd(cow.as_ref(), text, cursor, store)
 }
 
+// Only replace the first token. In particular, don't consume a slash in a URL,
+// a path or the body of an already completed command.
+fn slash_prefix(text: &EditRope, cursor: &Cursor) -> Option<String> {
+    if cursor.y != 0 ||
+        cursor.x == 0 ||
+        !matches!(text.get_char_at_cursor(cursor), None | Some('\n' | ' '))
+    {
+        return None;
+    }
+    let mut chars = text.chars(0.into()).take(cursor.x).skip_while(|c| matches!(c, ' ' | '\t'));
+    if chars.next()? != '/' {
+        return None;
+    }
+    let mut prefix = String::from("/");
+    for c in chars {
+        if !c.is_ascii_lowercase() {
+            return None;
+        }
+        prefix.push(c);
+    }
+    slash_commands(&prefix).next()?;
+    Some(prefix)
+}
+
 /// Tab completion within the message bar.
 fn complete_msgbar(
     text: &EditRope,
@@ -741,6 +766,17 @@ fn complete_msgbar(
     store: &mut ChatStore,
     room_id: &RoomId,
 ) -> Vec<String> {
+    if let Some(prefix) = slash_prefix(text, cursor) {
+        let separator = if text.get_char_at_cursor(cursor) == Some(' ') {
+            ""
+        } else {
+            " "
+        };
+        cursor.left(prefix.len());
+        return slash_commands(&prefix)
+            .map(|(name, _)| format!("{name}{separator}"))
+            .collect();
+    }
     let id = text
         .get_prefix_word_mut(cursor, &MATRIX_ID_WORD)
         .unwrap_or_else(EditRope::empty);

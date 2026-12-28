@@ -693,7 +693,6 @@ fn input_keys(machine: &mut Keybindings, send: bool) {
     for key in ["<S-Enter>", "<C-J>", "<C-V><C-J>"] {
         bind(machine, &[Insert], key, HelixStep::action(type_char('\n')).hint("New line"));
     }
-    bind(machine, &[Insert], "<Tab>", HelixStep::action(type_char('\t')));
     for (key, dir) in [
         ("<BS>", Previous),
         ("<C-H>", Previous),
@@ -727,11 +726,13 @@ fn input_keys(machine: &mut Keybindings, send: bool) {
     for (mode, key, dir) in [
         (Command, "<Tab>", Next),
         (Command, "<S-Tab>", Previous),
+        (Insert, "<Tab>", Next),
+        (Insert, "<S-Tab>", Previous),
         (Insert, "<C-N>", Next),
         (Insert, "<C-P>", Previous),
         (Insert, "<C-X>", Next),
     ] {
-        let display = if mode == Command {
+        let display = if matches!(key, "<Tab>" | "<S-Tab>") {
             CompletionDisplay::None
         } else {
             CompletionDisplay::List
@@ -881,6 +882,7 @@ mod tests {
 
     async fn compose(text: &str, input: &str) -> String {
         let mut store = mock_store().await;
+        store.completer = Box::new(crate::completions::IambCompleter);
         let mut bindings = KeyManager::new(setup_keybindings(&store.application.settings.tunables));
         let id = IambBufferId::Room(TEST_ROOM1_ID.clone(), RoomView::Main, RoomFocus::MessageBar);
         let mut editor = TextBoxState::new(store.load_buffer(id));
@@ -931,6 +933,24 @@ mod tests {
             }
         }
         editor.get_text()
+    }
+
+    #[tokio::test]
+    async fn slash_completion_preserves_body_and_literal_tabs() {
+        assert_eq!(compose(" hello", "i/con<Tab>").await, "/confetti hello\n");
+        assert_eq!(compose("", "i  /fir<Tab>Hi").await, "  /fireworks Hi\n");
+        assert_eq!(compose("", "i/hea<C-N>Hi").await, "/hearts Hi\n");
+        for text in [
+            "",
+            "hello /con",
+            "https://",
+            "/unknown",
+            "/me /con",
+            "/confetti ",
+        ] {
+            assert_eq!(compose(text, "A<Tab>").await, format!("{text}\t\n"));
+        }
+        assert_eq!(compose("", "iHello<C-J>/con<Tab>").await, "Hello\n/con\t\n");
     }
 
     #[tokio::test]

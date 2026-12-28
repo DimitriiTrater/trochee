@@ -1419,6 +1419,18 @@ impl StatefulWidget for Chat<'_> {
             .focus(scrollback_focused)
             .room_focus(self.focused);
         scrollback.render(scrollarea, buf, &mut state.scrollback);
+        if self.focused &&
+            self.store.application.draw_insert &&
+            state.focus == RoomFocus::MessageBar &&
+            !msgbar_readonly
+        {
+            crate::completions::draw_slash_menu(
+                buf,
+                scrollarea,
+                &self.store.application.settings.theme,
+                &mut state.tbox,
+            );
+        }
     }
 }
 
@@ -1605,6 +1617,53 @@ mod tests {
             .await
             .unwrap();
         (store, ids)
+    }
+
+    #[tokio::test]
+    async fn slash_hints_follow_the_focused_draft_and_complete_only_the_command() {
+        use modalkit_ratatui::Window;
+
+        use crate::completions::IambCompleter;
+        use crate::windows::IambWindow;
+
+        let (mut store, ids) = joined_store().await;
+        store.completer = Box::new(IambCompleter);
+        store.application.settings.tunables.typing_notice_send = false;
+        let mut pane = IambWindow::open(ids[0].clone(), OpenFlags::NONE, &mut store).unwrap();
+        let mut keys = crate::keybindings::setup_keybindings(&store.application.settings.tunables);
+        let mut type_keys = |input: &str, focused| {
+            for (act, ctx) in keys.execute_macro(input, 1).unwrap() {
+                if let Action::Editor(act) = act {
+                    pane.editor_command(&act, &ctx, &mut store).unwrap();
+                }
+            }
+            store.application.draw_insert = keys.get_cursor_hint().get_insert_style().is_some();
+            let area = Rect::new(0, 0, 80, 18);
+            let mut buf = Buffer::empty(area);
+            pane.draw(area, &mut buf, focused, &mut store);
+            let text: String = buf.content().iter().map(|cell| cell.symbol()).collect();
+            let draft = store.application.chats[&ids[0]].state().tbox.get_text();
+            (text, draft)
+        };
+        let (menu, draft) = type_keys("i/", true);
+        assert!(menu.contains("Message commands") && menu.contains("Tab / Shift-Tab"));
+        assert!(menu.contains("/confetti Congratulations!") && menu.contains("/hearts"));
+        assert_eq!(draft, "/\n");
+        assert!(!type_keys("c", false).0.contains("Message commands"));
+        let (filtered, _) = type_keys("on", true);
+        assert!(filtered.contains("/confetti") && !filtered.contains("/hearts"));
+        let (closed, draft) = type_keys("<Tab>Привет!", true);
+        assert_eq!(draft, "/confetti Привет!\n");
+        assert!(!closed.contains("Message commands"));
+        let msg = text_to_message(draft.trim().into(), Default::default());
+        assert_eq!(msg.msgtype.msgtype(), "nic.custom.confetti");
+        assert_eq!(msg.msgtype.body(), "Привет!");
+        let (cycling, draft) = type_keys("<C-U>/h<Tab>", true);
+        assert!(cycling.contains("/html") && cycling.contains("/hearts"));
+        assert_eq!(draft, "/hearts \n");
+        assert_eq!(type_keys("<Tab>", true).1, "/html \n");
+        assert_eq!(type_keys("<S-Tab>", true).1, "/hearts \n");
+        assert!(!type_keys("<Esc>", true).0.contains("Message commands"));
     }
 
     #[tokio::test]

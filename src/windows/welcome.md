@@ -5,6 +5,7 @@ Type `:chats` and press `Enter`. Choose a chat with `j`/`k` and press `Enter`.
 ## Helix-style editing
 
 - `i` starts typing. `Enter` sends, `Ctrl-J` or `Shift-Enter` adds a line.
+- Start a draft with `/` to see message commands. Try `/con` then `Tab` for `/confetti `.
 - `Esc` returns to Normal mode. Select first, then act: `wd` deletes a word.
 - `x` selects a line, `%` the whole draft. `d` deletes, `c` changes, `y` copies.
 - `v` extends a selection as you move. `Esc` keeps it; `;` collapses it.
