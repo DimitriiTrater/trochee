@@ -1,7 +1,7 @@
 //! Live command names above the `:` prompt. The command bar owns all editing.
 use modalkit::actions::CommandBarAction;
 use ratatui::Frame;
-use ratatui::widgets::Clear;
+use ratatui::widgets::{Block, Borders, Clear};
 
 use crate::completions::command_names;
 use crate::prelude::*;
@@ -73,7 +73,8 @@ impl CommandMenu {
         }
 
         // Fill down each column in Tab order, keeping the prompt on the last row.
-        let rows = names.len().min(MAX_ROWS).min(usize::from(area.height - 1));
+        let header = u16::from(area.height >= 3);
+        let rows = names.len().min(MAX_ROWS).min(usize::from(area.height - 1 - header));
         let columns = names.len().div_ceil(rows);
         let width = usize::from(area.width);
         let longest = names.iter().map(|s| s.width()).max().unwrap();
@@ -84,6 +85,22 @@ impl CommandMenu {
         let first = first_column * rows;
         let rect = Rect::new(area.x, area.bottom() - 1 - rows as u16, area.width, rows as u16);
         let theme = &store.application.settings.theme;
+        if header > 0 {
+            let title = format!(" Commands · {} ", names.len());
+            let keys = " Tab / Shift-Tab ";
+            let show_keys = title.width() + keys.width() + 2 <= width;
+            let mut block = Block::default()
+                .borders(Borders::TOP)
+                .style(theme.cmdbar.default)
+                .border_style(theme.windows.border_focused)
+                .title(title);
+            if show_keys {
+                block = block.title(Line::from(keys).right_aligned());
+            }
+            let bar = Rect::new(rect.x, rect.y - 1, rect.width, 1);
+            frame.render_widget(Clear, bar);
+            frame.render_widget(block, bar);
+        }
         frame.render_widget(Clear, rect);
         let buf = frame.buffer_mut();
         buf.set_style(rect, theme.cmdbar.completions);
@@ -117,16 +134,19 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(209, 24)).unwrap();
         terminal
             .draw(|f| {
-                f.render_widget(Paragraph::new("chat"), Rect::new(0, 12, 209, 1));
+                f.render_widget(Paragraph::new("chat"), Rect::new(0, 11, 209, 1));
                 f.render_widget(Paragraph::new(":"), Rect::new(0, 23, 209, 1));
                 CommandMenu::default().draw(f, f.area(), &mut store);
             })
             .unwrap();
         let buf = terminal.backend().buffer();
         let row = |y| -> String { (0..209).map(|x| buf[(x, y)].symbol()).collect() };
-        assert_eq!(row(12).trim(), "chat");
+        assert_eq!(row(11).trim(), "chat");
+        assert!(row(12).contains(&format!("Commands · {}", names.len())));
+        assert!(row(12).contains("Tab / Shift-Tab"));
         assert_eq!(row(23).trim(), ":");
-        assert_ne!(buf[(208, 13)].bg, buf[(208, 23)].bg);
+        assert_eq!(buf[(0, 13)].bg, buf[(208, 23)].bg);
+        assert_eq!(buf[(0, 13)].fg, buf[(208, 23)].fg);
         let top = row(13);
         let stride = top.len() - top[names[0].len()..].trim_start().len();
         for y in 0..10 {
@@ -198,6 +218,7 @@ mod tests {
             assert!(all.contains(name), "{name} missing from {all}");
         }
         let (filtered, _) = type_keys("inv", 80, 24);
+        assert!(filtered.contains("Commands · 2"));
         assert!(filtered.contains("invite") && filtered.contains("invites"));
         assert!(!filtered.contains("chats"));
         let (cycling, input) = type_keys("<Tab>", 80, 24);
