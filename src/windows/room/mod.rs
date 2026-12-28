@@ -1,5 +1,6 @@
 //! # Windows for Matrix rooms and spaces
 use std::collections::HashSet;
+use std::collections::hash_map::Entry;
 
 use matrix_sdk::notification_settings::RoomNotificationMode;
 use matrix_sdk::ruma::api::client::room::upgrade_room::v3::Request as UpgradeRoomRequest;
@@ -14,6 +15,7 @@ use matrix_sdk::ruma::events::room::topic::RoomTopicEventContent;
 use matrix_sdk::ruma::events::tag::TagInfo;
 use matrix_sdk::ruma::room::{AllowRule, Restricted as JoinRestrictions};
 use modalkit::editing::context::EditContext;
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::base::{MemberUpdateAction, RoomField};
 use crate::config::EncryptionIndicatorLocation;
@@ -35,7 +37,10 @@ macro_rules! delegate {
     ($s: expr, $id: ident => $e: expr) => {
         match $s {
             RoomState::NotJoined($id) => $e,
-            RoomState::Chat($id) => $e,
+            RoomState::Chat(chat) => {
+                let $id = &mut *chat.state();
+                $e
+            },
             RoomState::Space($id) => $e,
             RoomState::Message($id) => $e,
         }
@@ -665,7 +670,7 @@ pub async fn room_command(
 /// similarly.
 pub enum RoomState {
     NotJoined(Box<NotJoinedState>),
-    Chat(Box<ChatState>),
+    Chat(Box<ChatBuffer>),
     Space(Box<SpaceState>),
     Message(Box<MessageState>),
 }
@@ -676,9 +681,74 @@ impl From<NotJoinedState> for RoomState {
     }
 }
 
-impl From<ChatState> for RoomState {
-    fn from(chat: ChatState) -> Self {
-        RoomState::Chat(Box::new(chat))
+/// Window history and the picker hold handles to the same conversation.
+/// Terminal coordinates, unlike the logical cursor, are specific to a pane.
+#[derive(Clone)]
+pub struct ChatBuffer {
+    room: MatrixRoom,
+    thread: Option<OwnedEventId>,
+    state: Arc<Mutex<ChatState>>,
+    cursor: Option<TermOffset>,
+}
+
+impl ChatBuffer {
+    fn open(room: MatrixRoom, thread: Option<OwnedEventId>, store: &mut ProgramStore) -> Self {
+        let id = IambId::Room(room.room_id().to_owned().into(), thread.clone().into());
+        if let Some(buffer) = store.application.chats.get(&id) {
+            return buffer.clone();
+        }
+        let state = ChatState::new(room.clone(), thread.clone(), store);
+        let buffer = Self {
+            room,
+            thread,
+            state: Arc::new(Mutex::new(state)),
+            cursor: None,
+        };
+        store.application.chats.insert(id, buffer.clone());
+        buffer
+    }
+
+    // Only the UI task accesses chat state, one command or draw at a time.
+    pub(super) fn state(&self) -> MutexGuard<'_, ChatState> {
+        self.state.try_lock().expect("nested access to chat buffer")
+    }
+
+    pub fn id(&self) -> &RoomId {
+        self.room.room_id()
+    }
+
+    pub fn thread(&self) -> Option<&OwnedEventId> {
+        self.thread.as_ref()
+    }
+
+    pub fn has_draft(&self) -> bool {
+        self.state().has_draft()
+    }
+
+    /// Unlike closing a pane, closing a buffer also drops the composer's undo history.
+    pub fn close(id: &IambId, store: &mut ProgramStore) -> bool {
+        let Some(chat) = store.application.chats.get(id) else {
+            return true;
+        };
+        if chat.has_draft() {
+            return false;
+        }
+        let view = chat.thread().cloned().into();
+        let content = IambBufferId::Room(chat.id().to_owned(), view, RoomFocus::MessageBar);
+        if let Entry::Occupied(entry) = store.buffers.entry(content) {
+            entry.remove();
+        }
+        store.application.chats.shift_remove(id);
+        true
+    }
+
+    pub(super) fn is_open(&self, store: &ProgramStore) -> bool {
+        let id = IambId::Room(self.id().to_owned().into(), self.thread.clone().into());
+        store
+            .application
+            .chats
+            .get(&id)
+            .is_some_and(|b| Arc::ptr_eq(&self.state, &b.state))
     }
 }
 
@@ -700,8 +770,10 @@ impl RoomState {
             SpaceState::new(room).into()
         } else {
             match view {
-                RoomView::Main => ChatState::new(room, None, store).into(),
-                RoomView::Thread(thread) => ChatState::new(room, Some(thread), store).into(),
+                RoomView::Main => Self::Chat(Box::new(ChatBuffer::open(room, None, store))),
+                RoomView::Thread(thread) => {
+                    Self::Chat(Box::new(ChatBuffer::open(room, Some(thread), store)))
+                },
                 RoomView::Message(message) => MessageState::new(room, message).into(),
             }
         }
@@ -730,7 +802,7 @@ impl RoomState {
     pub fn room_state(&self) -> Option<MatrixRoomState> {
         match self {
             RoomState::NotJoined(_) => None,
-            RoomState::Chat(chat) => Some(chat.room().state()),
+            RoomState::Chat(chat) => Some(chat.room.state()),
             RoomState::Space(space) => Some(space.room().state()),
             RoomState::Message(msg) => Some(msg.room().state()),
         }
@@ -755,7 +827,11 @@ impl RoomState {
                     *self = state;
                 }
             },
-            RoomState::Chat(chat) => chat.refresh_room(store),
+            RoomState::Chat(chat) => {
+                chat.state().refresh_room(store);
+                let room = chat.state().room().clone();
+                chat.room = room;
+            },
             RoomState::Space(space) => space.refresh_room(store),
             RoomState::Message(msg) => msg.refresh_room(store),
         }
@@ -830,7 +906,7 @@ impl RoomState {
         store: &mut ProgramStore,
     ) -> IambResult<EditInfo> {
         if let RoomState::Chat(chat) = self {
-            chat.timeline_command(act, ctx, store).await
+            chat.state().timeline_command(act, ctx, store).await
         } else {
             Err(IambError::NoSelectedRoom.into())
         }
@@ -843,7 +919,7 @@ impl RoomState {
         store: &mut ProgramStore,
     ) -> IambResult<Vec<(Action<IambInfo>, EditContext)>> {
         match self {
-            RoomState::Chat(chat) => chat.message_command(act, ctx, store).await,
+            RoomState::Chat(chat) => chat.state().message_command(act, ctx, store).await,
             RoomState::Message(msg) => msg.message_command(act, ctx, store).await,
             _ => Err(IambError::NoSelectedMessage.into()),
         }
@@ -882,7 +958,7 @@ impl RoomState {
         store: &mut ProgramStore,
     ) -> IambResult<EditInfo> {
         if let RoomState::Chat(chat) = self {
-            chat.send_command(act, ctx, store).await
+            chat.state().send_command(act, ctx, store).await
         } else {
             Err(IambError::NoSelectedRoom.into())
         }
@@ -954,13 +1030,13 @@ impl RoomState {
 
     pub fn focus_toggle(&mut self) {
         if let RoomState::Chat(chat) = self {
-            chat.focus_toggle();
+            chat.state().focus_toggle();
         }
     }
 
     pub fn room(&self) -> Option<&MatrixRoom> {
         match self {
-            RoomState::Chat(chat) => Some(chat.room()),
+            RoomState::Chat(chat) => Some(&chat.room),
             RoomState::Space(space) => Some(space.room()),
             RoomState::Message(msg) => Some(msg.room()),
             RoomState::NotJoined(_) => None,
@@ -1024,6 +1100,9 @@ impl Promptable<ProgramContext, ProgramStore, IambInfo> for RoomState {
 
 impl TerminalCursor for RoomState {
     fn get_term_cursor(&self) -> Option<TermOffset> {
+        if let RoomState::Chat(chat) = self {
+            return chat.cursor;
+        }
         delegate!(self, w => w.get_term_cursor())
     }
 
@@ -1052,7 +1131,12 @@ impl WindowOps<IambInfo> for RoomState {
 
         match self {
             RoomState::Chat(chat) => {
-                chat.draw(area, buf, focused, store);
+                let cursor = {
+                    let mut state = chat.state();
+                    state.draw(area, buf, focused, store);
+                    state.get_term_cursor()
+                };
+                chat.cursor = cursor;
             },
             RoomState::NotJoined(state) => {
                 NotJoined::new(store).render(area, buf, state);
@@ -1069,7 +1153,7 @@ impl WindowOps<IambInfo> for RoomState {
     fn dup(&self, store: &mut ProgramStore) -> Self {
         match self {
             RoomState::NotJoined(w) => RoomState::NotJoined(Box::new(w.dup())),
-            RoomState::Chat(chat) => RoomState::Chat(Box::new(chat.dup(store))),
+            RoomState::Chat(chat) => RoomState::Chat(chat.clone()),
             RoomState::Space(space) => RoomState::Space(Box::new(space.dup(store))),
             RoomState::Message(msg) => RoomState::Message(Box::new(msg.dup(store))),
         }
@@ -1078,7 +1162,7 @@ impl WindowOps<IambInfo> for RoomState {
     fn close(&mut self, flags: CloseFlags, store: &mut ProgramStore) -> bool {
         match self {
             RoomState::NotJoined(_) => true,
-            RoomState::Chat(chat) => chat.close(flags, store),
+            RoomState::Chat(_) => true,
             RoomState::Space(space) => space.close(flags, store),
             RoomState::Message(msg) => msg.close(flags, store),
         }
@@ -1092,7 +1176,7 @@ impl WindowOps<IambInfo> for RoomState {
     ) -> IambResult<EditInfo> {
         match self {
             RoomState::NotJoined(_) => Err(EditError::ReadOnly.into()),
-            RoomState::Chat(chat) => chat.write(path, flags, store),
+            RoomState::Chat(_) => Ok(None),
             RoomState::Space(space) => space.write(path, flags, store),
             RoomState::Message(msg) => msg.write(path, flags, store),
         }
@@ -1101,7 +1185,7 @@ impl WindowOps<IambInfo> for RoomState {
     fn get_completions(&self) -> Option<CompletionList> {
         match self {
             RoomState::NotJoined(_) => None,
-            RoomState::Chat(chat) => chat.get_completions(),
+            RoomState::Chat(chat) => chat.state().get_completions(),
             RoomState::Space(space) => space.get_completions(),
             RoomState::Message(msg) => msg.get_completions(),
         }
@@ -1110,7 +1194,7 @@ impl WindowOps<IambInfo> for RoomState {
     fn get_cursor_word(&self, style: &WordStyle) -> Option<String> {
         match self {
             RoomState::NotJoined(_) => None,
-            RoomState::Chat(chat) => chat.get_cursor_word(style),
+            RoomState::Chat(chat) => chat.state().get_cursor_word(style),
             RoomState::Space(space) => space.get_cursor_word(style),
             RoomState::Message(msg) => msg.get_cursor_word(style),
         }
@@ -1119,7 +1203,7 @@ impl WindowOps<IambInfo> for RoomState {
     fn get_selected_word(&self) -> Option<String> {
         match self {
             RoomState::NotJoined(_) => None,
-            RoomState::Chat(chat) => chat.get_selected_word(),
+            RoomState::Chat(chat) => chat.state().get_selected_word(),
             RoomState::Space(space) => space.get_selected_word(),
             RoomState::Message(msg) => msg.get_selected_word(),
         }

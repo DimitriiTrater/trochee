@@ -136,7 +136,15 @@ Use the current selection as a literal search pattern, then press n to find the 
 Start or stop recording a macro, or replay it.
 .El
 .Ss Rooms and windows
+Pause after a prefix such as Space, g or Ctrl-W to see the available next keys
+in the current mode, including custom mappings.
+Press Esc to cancel the sequence.
 .Bl -tag -width "Shift-Enter"
+.It Sy Space b
+Open the buffer picker (see :buffers).
+.It Sy Space w , Ctrl-W
+Follow with h, j, k or l to focus the pane to the left, below, above or to the right.
+Use the uppercase letters to move the pane instead.
 .It Sy Ctrl-W m
 Switch between the draft and room history.
 In history, use v and j or k to select messages, then y to copy them in chronological order.
@@ -149,6 +157,14 @@ Switch to the next or previous tab.
 .El
 .Sh "GENERAL COMMANDS"
 .Bl -tag -width Ds
+.It Sy ":buffers"
+List the rooms and threads opened in this session, including those whose panes
+have been closed.
+Type to filter by title or ID. Use the arrow keys or Ctrl-P and Ctrl-N to select,
+Enter to switch in the current pane, and Esc to cancel.
+Ctrl-D closes the selected buffer without leaving the room.
+Panes displaying that buffer return to the chat list.
+Send or cancel any unfinished draft before closing its buffer.
 .It Sy ":chats"
 View a list of joined rooms and direct messages.
 .It Sy ":dms"

@@ -38,6 +38,11 @@ default_markup = "markdown"
 default_register = "\""
 default_room = "#users:example.org"
 default_split = "vertical"
+# Use w as a pane prefix instead of the next-word motion in Normal and Select.
+window_first = false
+# Show continuations for built-in bindings and macros. Zero means immediately.
+key_hints = true
+key_hint_delay_ms = 300
 external_edit_file_suffix = ".md"
 ignorecase = false
 input_prompt = "❯ "
@@ -121,6 +126,8 @@ split = [
 
 [macros."normal|select"]
 "V" = "<C-W>m"
+# Show :chats alongside the built-in window actions after Space w:
+# "<Space>wa" = ":chats<Enter>"
 
 # Map command aliases to to other commands:
 [aliases]

@@ -66,6 +66,10 @@ pub struct ChatState {
 }
 
 impl ChatState {
+    pub fn has_draft(&self) -> bool {
+        self.reply_to.is_some() || self.editing.is_some() || !self.tbox.get().is_blank()
+    }
+
     pub fn new(room: MatrixRoom, thread: Option<OwnedEventId>, store: &mut ProgramStore) -> Self {
         let room_id = room.room_id().to_owned();
         let scrollback = ScrollbackState::new(room_id.clone(), thread.clone());
@@ -382,6 +386,9 @@ impl ChatState {
         let tunables = &settings.tunables;
         let room = get_joined(self.id(), &store.application.worker)?;
         let info = store.application.rooms.get_or_default(self.id().to_owned());
+        if info.flags.contains(RoomInfoFlags::READONLY) {
+            return Err(EditError::ReadOnly.into());
+        }
 
         match act {
             SendAction::Submit | SendAction::SubmitFromEditor => {
@@ -1061,63 +1068,20 @@ macro_rules! delegate {
     };
 }
 
-impl WindowOps<IambInfo> for ChatState {
-    fn draw(&mut self, area: Rect, buf: &mut Buffer, focused: bool, store: &mut ProgramStore) {
+impl ChatState {
+    pub fn draw(&mut self, area: Rect, buf: &mut Buffer, focused: bool, store: &mut ProgramStore) {
         Chat::new(store).focus(focused).render(area, buf, self)
     }
 
-    fn dup(&self, store: &mut ProgramStore) -> Self {
-        // XXX: I want each WindowSlot to have its own shared buffer, instead of each Room; need to
-        // find a good way to pass that info here so that it can be part of the content id.
-        let room_id = self.room_id.clone();
-        let view = self.thread().cloned().into();
-        let id = IambBufferId::Room(room_id.clone(), view, RoomFocus::MessageBar);
-        let ebuf = store.load_buffer(id);
-        let tbox = TextBoxState::new(ebuf);
-
-        ChatState {
-            room_id,
-            room: self.room.clone(),
-
-            tbox,
-            sent: self.sent.clone(),
-            sent_scrollback: history::ScrollbackState::Pending,
-
-            scrollback: self.scrollback.dup(store),
-            focus: self.focus,
-
-            reply_to: None,
-            editing: None,
-            pending_jump: None,
-        }
-    }
-
-    fn close(&mut self, _: CloseFlags, _: &mut ProgramStore) -> bool {
-        // XXX: what's the right closing behaviour for a room?
-        // Should write send a message?
-        true
-    }
-
-    fn write(
-        &mut self,
-        _: Option<&str>,
-        _: WriteFlags,
-        _: &mut ProgramStore,
-    ) -> IambResult<EditInfo> {
-        // XXX: what's the right writing behaviour for a room?
-        // Should write send a message?
-        Ok(None)
-    }
-
-    fn get_completions(&self) -> Option<CompletionList> {
+    pub fn get_completions(&self) -> Option<CompletionList> {
         delegate!(self, w => w.get_completions())
     }
 
-    fn get_cursor_word(&self, style: &WordStyle) -> Option<String> {
+    pub fn get_cursor_word(&self, style: &WordStyle) -> Option<String> {
         delegate!(self, w => w.get_cursor_word(style))
     }
 
-    fn get_selected_word(&self) -> Option<String> {
+    pub fn get_selected_word(&self) -> Option<String> {
         delegate!(self, w => w.get_selected_word())
     }
 }
@@ -1200,6 +1164,9 @@ impl Editable<ProgramContext, ProgramStore, IambInfo> for ChatState {
 
 impl TerminalCursor for ChatState {
     fn get_term_cursor(&self) -> Option<(u16, u16)> {
+        if self.focus == RoomFocus::MessageBar && self.tbox.is_readonly() {
+            return None;
+        }
         delegate!(self, w => w.get_term_cursor())
     }
 
@@ -1334,8 +1301,6 @@ impl StatefulWidget for Chat<'_> {
 
         let settings = &self.store.application.settings;
         let theme = &settings.theme;
-        let mut msgbar_style = theme.msgbar.default;
-        let mut msgbar_readonly = false;
         let room_info = self.store.application.rooms.get(&state.room_id);
 
         // Determine whether we have a description to show for the message bar.
@@ -1379,16 +1344,15 @@ impl StatefulWidget for Chat<'_> {
             },
         };
 
-        if let Some(room_info) = room_info &&
-            room_info.flags.contains(RoomInfoFlags::READONLY)
-        {
-            state.tbox.set_text("You do not have permission to post to this room");
-            msgbar_readonly = true;
-            msgbar_style = theme.cmdbar.info;
-        }
+        let msgbar_readonly =
+            room_info.is_some_and(|room| room.flags.contains(RoomInfoFlags::READONLY));
 
         // Determine the region to show each UI element.
-        let lines = state.tbox.has_lines(5).max(1) as u16;
+        let lines = if msgbar_readonly {
+            1
+        } else {
+            state.tbox.has_lines(5).max(1) as u16
+        };
         let drawh = area.height;
         let texth = lines.min(drawh).clamp(1, 5);
         let desch = if desc_spans.is_some() {
@@ -1432,21 +1396,19 @@ impl StatefulWidget for Chat<'_> {
             (true, None, None) => Line::from("> "),
         };
 
-        let tbox = TextBox::new().style(msgbar_style).prompt(if msgbar_readonly {
-            Line::from("")
-        } else {
-            prompt
-        });
         state.tbox.set_readonly(msgbar_readonly);
-        state
-            .tbox
-            .set_ignorecase(self.store.application.settings.tunables.ignorecase);
-        tbox.render(textarea, buf, &mut state.tbox);
-
         if msgbar_readonly {
-            // Clear the msgbar here. If it is still readonly on the next render, the content will
-            // be overwritten anyway and if not the content would stay.
-            state.tbox.reset();
+            // A temporary permission change must not overwrite a hidden draft.
+            Paragraph::new("You do not have permission to post to this room")
+                .style(theme.cmdbar.info)
+                .render(textarea, buf);
+        } else {
+            state.tbox.set_ignorecase(settings.tunables.ignorecase);
+            TextBox::new().style(theme.msgbar.default).prompt(prompt).render(
+                textarea,
+                buf,
+                &mut state.tbox,
+            );
         }
 
         // Render the message scrollback.
@@ -1608,6 +1570,163 @@ mod tests {
     use modalkit::actions::{EditAction, InsertTextAction};
 
     use crate::tests::{TEST_ROOM1_ID, mock_store};
+
+    async fn joined_store() -> (ProgramStore, [IambId; 3]) {
+        use matrix_sdk::cross_process_lock::CrossProcessLockConfig;
+        use matrix_sdk::ruma::room_id;
+        use matrix_sdk_base::store::StoreConfig;
+        use matrix_sdk_base::{BaseClient, SessionMeta, ThreadingSupport};
+
+        let mut store = mock_store().await;
+        let base = BaseClient::new(
+            StoreConfig::new(CrossProcessLockConfig::SingleProcess),
+            ThreadingSupport::Disabled,
+            Default::default(),
+        );
+        let session = SessionMeta {
+            user_id: store.application.settings.user_id.clone(),
+            device_id: "TEST".into(),
+        };
+        base.activate(session, Default::default(), None).await.unwrap();
+        let ids = [
+            TEST_ROOM1_ID.as_ref(),
+            room_id!("!b:test.org"),
+            room_id!("!c:test.org"),
+        ]
+        .map(|id: &RoomId| {
+            base.get_or_create_room(id, MatrixRoomState::Joined);
+            IambId::Room(id.to_owned().into(), RoomView::Main)
+        });
+        store.application.worker.client = Client::builder()
+            .homeserver_url("https://localhost")
+            .disable_ssl_verification()
+            .base_client(base)
+            .build()
+            .await
+            .unwrap();
+        (store, ids)
+    }
+
+    #[tokio::test]
+    async fn picker_restores_hidden_reply_after_closing_a_pane() {
+        use modalkit::actions::WindowContainer;
+        use modalkit::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use modalkit_ratatui::Window;
+        use modalkit_ratatui::windows::WindowLayoutState;
+
+        use crate::buffers::{Choice, Picker};
+        use crate::tests::{MSG2_KEY, MSG3_KEY};
+        use crate::windows::IambWindow;
+        use crate::windows::room::RoomState;
+
+        let (mut store, ids) = joined_store().await;
+        let ctx = ProgramContext::default();
+        let flags = OpenFlags::NONE;
+        let first = IambWindow::open(ids[0].clone(), flags, &mut store).unwrap();
+        let mut layout = WindowLayoutState::new(first);
+        let IambWindow::Room(RoomState::Chat(chat)) = layout.get().unwrap() else {
+            panic!()
+        };
+        {
+            let mut state = chat.state();
+            state.tbox.set_text("one two");
+            state.reply_to = Some(MSG2_KEY.clone());
+            state.scrollback.goto_message(MSG3_KEY.clone());
+            let mut keys =
+                crate::keybindings::setup_keybindings(&store.application.settings.tunables);
+            for (action, ctx) in keys.execute_macro("w", 1).unwrap() {
+                if let Action::Editor(act) = action {
+                    state.editor_command(&act, &ctx, &mut store).unwrap();
+                }
+            }
+        }
+        let split = WindowAction::Split(
+            OpenTarget::Application(ids[1].clone()),
+            flags,
+            Axis::Vertical,
+            MoveDir1D::Next,
+            1.into(),
+        );
+        layout.window_command(&split, &ctx, &mut store).unwrap();
+        let switch = WindowAction::Switch(OpenTarget::Application(ids[2].clone()), flags);
+        layout.window_command(&switch, &ctx, &mut store).unwrap();
+        let close =
+            WindowAction::Close(WindowTarget::Single(FocusChange::Current), CloseFlags::QUIT);
+        layout.window_command(&close, &ctx, &mut store).unwrap();
+        layout.window_command(&switch, &ctx, &mut store).unwrap();
+        assert_eq!(store.application.chats.len(), 3);
+
+        let mut picker = Picker::new(&store.application, Some(ids[2].clone()));
+        picker.append("WATERcooler");
+        let delete = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL);
+        assert!(matches!(picker.input(delete, &mut store), Choice::Stay));
+        assert_eq!(store.application.chats.len(), 3);
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        let Choice::Switch(target) = picker.input(enter, &mut store) else {
+            panic!()
+        };
+        assert_eq!(target, ids[0]);
+        let switch = WindowAction::Switch(OpenTarget::Application(target), flags);
+        layout.window_command(&switch, &ctx, &mut store).unwrap();
+        let IambWindow::Room(RoomState::Chat(chat)) = layout.get().unwrap() else {
+            panic!()
+        };
+        let state = chat.state();
+        assert_eq!(state.reply_to.as_ref(), Some(&*MSG2_KEY));
+        assert_eq!(state.current_message(&mut store), Some(MSG3_KEY.id.clone()));
+        assert_eq!(state.tbox.get_selected_word().as_deref(), Some("one "));
+        drop(state);
+        let mut picker = Picker::new(&store.application, None);
+        picker.append("!b:");
+        picker.input(delete, &mut store);
+        assert!(!store.application.chats.contains_key(&ids[1]));
+        assert_eq!(layout.get().unwrap().id(), ids[0]);
+    }
+
+    #[tokio::test]
+    async fn closing_thread_leaves_main_draft_and_pane_intact() {
+        use modalkit::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use modalkit_ratatui::Window;
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+
+        use crate::buffers::{Choice, Picker};
+        use crate::tests::MSG1_EVID;
+        use crate::windows::IambWindow;
+
+        let (mut store, ids) = joined_store().await;
+        let mut main = IambWindow::open(ids[0].clone(), OpenFlags::NONE, &mut store).unwrap();
+        store.application.chats[&ids[0]].state().tbox.set_text("Unsent");
+        let thread =
+            IambId::Room(TEST_ROOM1_ID.clone().into(), RoomView::Thread(MSG1_EVID.clone()));
+        let mut pane = IambWindow::open(thread.clone(), OpenFlags::NONE, &mut store).unwrap();
+        let mut picker = Picker::new(&store.application, Some(ids[0].clone()));
+        let mut terminal = Terminal::new(TestBackend::new(62, 10)).unwrap();
+        terminal
+            .draw(|f| picker.draw(f, f.area(), &store.application.settings.theme))
+            .unwrap();
+        let text: String =
+            terminal.backend().buffer().content().iter().map(|c| c.symbol()).collect();
+        assert!(text.contains("[draft] Watercooler"));
+        assert!(text.contains("Thread · Watercooler"));
+        let down = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+        picker.input(down, &mut store);
+        let delete = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL);
+        assert!(matches!(picker.input(delete, &mut store), Choice::Stay));
+        assert!(!store.application.chats.contains_key(&thread));
+        let rect = Rect::new(0, 0, 62, 10);
+        let mut buf = Buffer::empty(rect);
+        pane.draw(rect, &mut buf, true, &mut store);
+        assert_eq!(pane.id(), IambId::ChatList);
+        store
+            .application
+            .get_room_info(TEST_ROOM1_ID.clone())
+            .flags
+            .insert(RoomInfoFlags::READONLY);
+        main.draw(rect, &mut buf, true, &mut store);
+        assert_eq!(main.id(), ids[0]);
+        assert_eq!(store.application.chats[&ids[0]].state().tbox.get_text().trim(), "Unsent");
+    }
 
     fn mentions_in(html: &str) -> Vec<String> {
         extract_mentions_str(html).user_ids.iter().map(|u| u.to_string()).collect()

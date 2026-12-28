@@ -36,6 +36,7 @@ use crate::base::MATRIX_ID_WORD;
 use crate::config::Keys;
 use crate::prelude::*;
 
+pub mod hints;
 pub mod selection;
 
 type Keybindings = ModalMachine<TerminalKey, HelixStep>;
@@ -59,6 +60,7 @@ pub struct HelixState {
     search: Option<MoveDir1D>,
     find: Option<(MoveDir1D, bool, Char)>,
     context: Option<ProgramContext>,
+    pub hints: hints::SharedHints,
 }
 
 impl InputState for HelixState {
@@ -70,6 +72,7 @@ impl InputState for HelixState {
     }
 
     fn reset(&mut self) {
+        self.hints.borrow_mut().clear();
         self.input.reset();
         self.register = None;
         self.context = None;
@@ -92,6 +95,10 @@ impl InputState for HelixState {
 
 impl InputKeyState<TerminalKey, CommonKeyClass> for HelixState {
     fn event(&mut self, event: &EdgeEvent<TerminalKey, CommonKeyClass>, key: &TerminalKey) {
+        match event {
+            EdgeEvent::Key(k) => self.hints.borrow_mut().key(self.mode, *k),
+            _ => self.hints.borrow_mut().clear(),
+        }
         if matches!(event, EdgeEvent::Class(CommonKeyClass::Register)) {
             self.register = match key.get_char() {
                 Some(c) if c.is_ascii_alphabetic() => Some(Register::Named(c)),
@@ -110,6 +117,7 @@ impl InputKeyState<TerminalKey, CommonKeyClass> for HelixState {
 
 impl Mode<ProgramAction, HelixState> for HelixMode {
     fn enter(&self, prev: Self, state: &mut HelixState) -> Vec<ProgramAction> {
+        state.hints.borrow_mut().clear();
         state.mode = *self;
         let input_mode = match self {
             Insert | Command => KakouneMode::Insert,
@@ -186,9 +194,15 @@ pub struct HelixStep {
     actions: Vec<ProgramAction>,
     next: Option<HelixMode>,
     effect: Effect,
+    hint: &'static str,
 }
 
 impl HelixStep {
+    fn hint(mut self, hint: &'static str) -> Self {
+        self.hint = hint;
+        self
+    }
+
     fn action(act: impl Into<ProgramAction>) -> Self {
         Self { actions: vec![act.into()], ..Self::default() }
     }
@@ -284,6 +298,7 @@ fn prompt(label: &str, ty: CommandType, action: ProgramAction) -> HelixStep {
 fn bind(machine: &mut Keybindings, modes: &[HelixMode], seq: &str, step: HelixStep) {
     let path = keys(seq);
     for &mode in modes {
+        hints::register(machine, mode, &path, step.hint);
         machine.add_mapping(mode, &path, &step);
     }
 }
@@ -291,12 +306,13 @@ fn bind(machine: &mut Keybindings, modes: &[HelixMode], seq: &str, step: HelixSt
 fn bind_char(machine: &mut Keybindings, mode: HelixMode, seq: &str, step: HelixStep) {
     let mut path = keys(seq);
     path.push((EdgeRepeat::Once, EdgeEvent::Any));
+    hints::register(machine, mode, &path, step.hint);
     machine.add_mapping(mode, &path, &step);
-    bind(machine, &[mode], &format!("{seq}<Esc>"), HelixStep::action(Action::NoOp));
 }
 
 pub fn setup_keybindings(tunables: &TunableValues) -> Keybindings {
     let mut machine = Keybindings::empty();
+    machine.state().hints.borrow_mut().configure(tunables);
     for mode in [Normal, Select] {
         machine.add_prefix(
             mode,
@@ -306,15 +322,16 @@ pub fn setup_keybindings(tunables: &TunableValues) -> Keybindings {
         let mut register = keys("\"");
         register.push((EdgeRepeat::Once, EdgeEvent::Class(CommonKeyClass::Register)));
         machine.add_prefix(mode, &register, &None);
-        selection_keys(&mut machine, mode);
+        hints::register(&mut machine, mode, &register, "Choose register");
+        selection_keys(&mut machine, mode, tunables.window_first);
     }
     editing_keys(&mut machine);
     input_keys(&mut machine, tunables.send_on_enter);
-    window_keys(&mut machine, tunables.default_split.into());
+    window_keys(&mut machine, tunables.default_split.into(), tunables.window_first);
     machine
 }
 
-fn selection_keys(machine: &mut Keybindings, mode: HelixMode) {
+fn selection_keys(machine: &mut Keybindings, mode: HelixMode, window_first: bool) {
     let style = if mode == Select {
         SelectionResizeStyle::Extend
     } else {
@@ -333,6 +350,9 @@ fn selection_keys(machine: &mut Keybindings, mode: HelixMode) {
     );
     for (small, big, word) in [("w", "W", Next), ("b", "B", Previous)] {
         for (key, width) in [(small, WordStyle::Little), (big, WordStyle::Big)] {
+            if window_first && key == "w" {
+                continue;
+            }
             let target = MoveType::WordBegin(width, word).into();
             map(key, HelixStep::action(resize(style, target)));
         }
@@ -346,27 +366,27 @@ fn selection_keys(machine: &mut Keybindings, mode: HelixMode) {
         HelixStep::action(SelectionAction::Expand(SelectionBoundary::Line, TargetShapeFilter::ALL)),
     );
     map("%", HelixStep::action(resize(SelectionResizeStyle::Object, RangeType::Buffer.into())));
-    map("mm", motion(MoveType::ItemMatch, 1.into()));
+    map("mm", motion(MoveType::ItemMatch, 1.into()).hint("Matching bracket"));
     let find = EditTarget::Search(SearchType::Char(true), MoveDirMod::Same, Count::Contextual);
     map("<A-.>", HelixStep::action(resize(style, find.clone())));
-    for (object, range) in [
-        ("w", RangeType::Word(WordStyle::Little)),
-        ("W", RangeType::Word(WordStyle::Big)),
-        ("(", RangeType::Bracketed('(', ')')),
-        (")", RangeType::Bracketed('(', ')')),
-        ("[", RangeType::Bracketed('[', ']')),
-        ("]", RangeType::Bracketed('[', ']')),
-        ("{", RangeType::Bracketed('{', '}')),
-        ("}", RangeType::Bracketed('{', '}')),
-        ("\"", RangeType::Quote('"')),
-        ("'", RangeType::Quote('\'')),
-        ("`", RangeType::Quote('`')),
+    for (object, range, label) in [
+        ("w", RangeType::Word(WordStyle::Little), "Word"),
+        ("W", RangeType::Word(WordStyle::Big), "Long word"),
+        ("(", RangeType::Bracketed('(', ')'), "Parentheses"),
+        (")", RangeType::Bracketed('(', ')'), "Parentheses"),
+        ("[", RangeType::Bracketed('[', ']'), "Brackets"),
+        ("]", RangeType::Bracketed('[', ']'), "Brackets"),
+        ("{", RangeType::Bracketed('{', '}'), "Braces"),
+        ("}", RangeType::Bracketed('{', '}'), "Braces"),
+        ("\"", RangeType::Quote('"'), "Double quotes"),
+        ("'", RangeType::Quote('\''), "Single quotes"),
+        ("`", RangeType::Quote('`'), "Backticks"),
     ] {
         for (prefix, around) in [("mi", false), ("ma", true)] {
             let target = EditTarget::Range(range.clone(), around, Count::Contextual);
             map(
                 &format!("{prefix}{object}"),
-                HelixStep::action(resize(SelectionResizeStyle::Object, target)),
+                HelixStep::action(resize(SelectionResizeStyle::Object, target)).hint(label),
             );
         }
     }
@@ -380,14 +400,22 @@ fn selection_keys(machine: &mut Keybindings, mode: HelixMode) {
             machine,
             mode,
             key,
-            HelixStep::action(resize(style, find.clone())).effect(Effect::Find(dir, inclusive)),
+            HelixStep::action(resize(style, find.clone()))
+                .effect(Effect::Find(dir, inclusive))
+                .hint(if inclusive {
+                    "Find character"
+                } else {
+                    "Until character"
+                }),
         );
     }
     bind_char(
         machine,
         mode,
         "r",
-        HelixStep::action(edit(EditAction::Replace(false), EditTarget::Selection)).goto(Normal),
+        HelixStep::action(edit(EditAction::Replace(false), EditTarget::Selection))
+            .goto(Normal)
+            .hint("Replace selection"),
     );
 }
 
@@ -398,22 +426,26 @@ fn editing_keys(machine: &mut Keybindings) {
         ("l", MoveType::Column(Next, false)),
         ("j", MoveType::Line(Next)),
         ("k", MoveType::Line(Previous)),
-        ("gg", MoveType::BufferPos(MovePosition::Beginning)),
-        ("ge", MoveType::BufferPos(MovePosition::End)),
-        ("gt", MoveType::ViewportPos(MovePosition::Beginning)),
-        ("gc", MoveType::ViewportPos(MovePosition::Middle)),
-        ("gb", MoveType::ViewportPos(MovePosition::End)),
         ("<C-Home>", MoveType::BufferPos(MovePosition::Beginning)),
         ("<C-End>", MoveType::BufferPos(MovePosition::End)),
     ] {
         map(key, motion(mv, Count::Contextual));
     }
-    for (key, mv) in [
-        ("gh", MoveType::LinePos(MovePosition::Beginning)),
-        ("gl", MoveType::LinePos(MovePosition::End)),
-        ("gs", MoveType::FirstWord(Next)),
+    for (key, mv, label) in [
+        ("gg", MoveType::BufferPos(MovePosition::Beginning), "Beginning"),
+        ("ge", MoveType::BufferPos(MovePosition::End), "End"),
+        ("gt", MoveType::ViewportPos(MovePosition::Beginning), "Top of view"),
+        ("gc", MoveType::ViewportPos(MovePosition::Middle), "Middle of view"),
+        ("gb", MoveType::ViewportPos(MovePosition::End), "Bottom of view"),
     ] {
-        map(key, motion(mv, 0.into()));
+        map(key, motion(mv, Count::Contextual).hint(label));
+    }
+    for (key, mv, label) in [
+        ("gh", MoveType::LinePos(MovePosition::Beginning), "Line start"),
+        ("gl", MoveType::LinePos(MovePosition::End), "Line end"),
+        ("gs", MoveType::FirstWord(Next), "First non-blank"),
+    ] {
+        map(key, motion(mv, 0.into()).hint(label));
     }
     for (key, dir, size) in [
         ("<C-U>", MoveDir2D::Up, ScrollSize::HalfPage),
@@ -432,14 +464,15 @@ fn editing_keys(machine: &mut Keybindings) {
             ))),
         );
     }
-    for (key, position) in [
-        ("zt", MovePosition::Beginning),
-        ("zz", MovePosition::Middle),
-        ("zb", MovePosition::End),
+    for (key, position, label) in [
+        ("zt", MovePosition::Beginning, "Scroll cursor to top"),
+        ("zz", MovePosition::Middle, "Center cursor"),
+        ("zb", MovePosition::End, "Scroll cursor to bottom"),
     ] {
         map(
             key,
-            HelixStep::action(Action::Scroll(ScrollStyle::CursorPos(position, Axis::Vertical))),
+            HelixStep::action(Action::Scroll(ScrollStyle::CursorPos(position, Axis::Vertical)))
+                .hint(label),
         );
     }
 
@@ -502,13 +535,14 @@ fn editing_keys(machine: &mut Keybindings) {
                 EditTarget::Selection,
             ))
             .effect(Effect::KeepSelection)
+            .hint("Copy to clipboard")
             .goto(Normal),
         );
     }
-    for (key, style) in [
-        ("p", PasteStyle::Side(Next)),
-        ("P", PasteStyle::Side(Previous)),
-        ("R", PasteStyle::Replace),
+    for (key, style, label) in [
+        ("p", PasteStyle::Side(Next), "Paste clipboard after"),
+        ("P", PasteStyle::Side(Previous), "Paste clipboard before"),
+        ("R", PasteStyle::Replace, "Replace from clipboard"),
     ] {
         for (prefix, reg) in [
             ("", Specifier::Contextual),
@@ -517,7 +551,7 @@ fn editing_keys(machine: &mut Keybindings) {
             let paste = InsertTextAction::Paste(style.clone(), reg, Count::Contextual);
             map(
                 &format!("{prefix}{key}"),
-                HelixStep::action(paste).effect(Effect::Paste).goto(Normal),
+                HelixStep::action(paste).effect(Effect::Paste).goto(Normal).hint(label),
             );
         }
     }
@@ -657,7 +691,7 @@ fn input_keys(machine: &mut Keybindings, send: bool) {
     };
     bind(machine, &[Insert], "<Enter>", HelixStep::action(enter));
     for key in ["<S-Enter>", "<C-J>", "<C-V><C-J>"] {
-        bind(machine, &[Insert], key, HelixStep::action(type_char('\n')));
+        bind(machine, &[Insert], key, HelixStep::action(type_char('\n')).hint("New line"));
     }
     bind(machine, &[Insert], "<Tab>", HelixStep::action(type_char('\t')));
     for (key, dir) in [
@@ -713,21 +747,23 @@ fn input_keys(machine: &mut Keybindings, send: bool) {
     reg.push((EdgeRepeat::Once, EdgeEvent::Class(CommonKeyClass::Register)));
     for mode in [Command, Insert] {
         let paste = InsertTextAction::Paste(PasteStyle::Cursor, Specifier::Contextual, 1.into());
+        hints::register(machine, mode, &reg, "Insert register");
         machine.add_mapping(mode, &reg, &HelixStep::action(paste));
     }
 }
 
-fn window_keys(machine: &mut Keybindings, axis: Axis) {
+fn window_keys(machine: &mut Keybindings, axis: Axis, window_first: bool) {
     for mode in [Normal, Select] {
         let target = if mode == Normal {
             OpenTarget::Cursor(MATRIX_ID_WORD)
         } else {
             OpenTarget::Selection
         };
-        let mut map = |seq: &str, act: ProgramAction| {
-            bind(machine, &[mode], seq, HelixStep::action(act).goto(Normal))
+        let mut map = |seq: &str, act: ProgramAction, label| {
+            bind(machine, &[mode], seq, HelixStep::action(act).goto(Normal).hint(label))
         };
-        map("gf", WindowAction::Switch(target.clone(), OpenFlags::NONE).into());
+        map("<Space>b", IambAction::Buffers.into(), "Open buffers");
+        map("gf", WindowAction::Switch(target.clone(), OpenFlags::NONE).into(), "Open Matrix ID");
         for (key, dir) in [
             ("gn", Next),
             ("gp", Previous),
@@ -737,25 +773,35 @@ fn window_keys(machine: &mut Keybindings, axis: Axis) {
             map(
                 key,
                 TabAction::Focus(FocusChange::Direction1D(dir, Count::Contextual, true)).into(),
+                if dir == Next {
+                    "Next tab"
+                } else {
+                    "Previous tab"
+                },
             );
         }
-        for prefix in ["<C-W>", "<Space>w"] {
-            let mut window = |suffix: &str, act: WindowAction<IambInfo>| {
-                map(&format!("{prefix}{suffix}"), act.into())
+        for prefix in ["<C-W>", "<Space>w"].into_iter().chain(window_first.then_some("w")) {
+            let mut window = |suffix: &str, act: WindowAction<IambInfo>, label| {
+                map(&format!("{prefix}{suffix}"), act.into(), label)
             };
-            for (key, dir) in [
-                ("h", MoveDir2D::Left),
-                ("j", MoveDir2D::Down),
-                ("k", MoveDir2D::Up),
-                ("l", MoveDir2D::Right),
+            for (key, dir, focus, move_pane) in [
+                ("h", MoveDir2D::Left, "Focus left", "Move pane left"),
+                ("j", MoveDir2D::Down, "Focus down", "Move pane down"),
+                ("k", MoveDir2D::Up, "Focus up", "Move pane up"),
+                ("l", MoveDir2D::Right, "Focus right", "Move pane right"),
             ] {
-                window(key, WindowAction::Focus(FocusChange::Direction2D(dir, Count::Contextual)));
-                window(&key.to_uppercase(), WindowAction::MoveSide(dir));
+                window(
+                    key,
+                    WindowAction::Focus(FocusChange::Direction2D(dir, Count::Contextual)),
+                    focus,
+                );
+                window(&key.to_uppercase(), WindowAction::MoveSide(dir), move_pane);
             }
             for key in ["w", "<C-W>"] {
                 window(
                     key,
                     WindowAction::Focus(FocusChange::Direction1D(Next, Count::Contextual, true)),
+                    "Next pane",
                 );
             }
             for (key, split) in [("s", Axis::Horizontal), ("v", Axis::Vertical)] {
@@ -768,12 +814,18 @@ fn window_keys(machine: &mut Keybindings, axis: Axis) {
                         Next,
                         1.into(),
                     ),
+                    if key == "v" {
+                        "Vertical split"
+                    } else {
+                        "Horizontal split"
+                    },
                 );
             }
             for key in ["f", "<C-F>"] {
                 window(
                     key,
                     WindowAction::Split(target.clone(), OpenFlags::NONE, axis, Next, 1.into()),
+                    "Split at Matrix ID",
                 );
             }
             for key in ["q", "c"] {
@@ -783,13 +835,18 @@ fn window_keys(machine: &mut Keybindings, axis: Axis) {
                         WindowTarget::Single(FocusChange::Current),
                         CloseFlags::QUIT,
                     ),
+                    "Close pane",
                 );
             }
             for key in ["z", "<C-Z>"] {
-                window(key, WindowAction::ZoomToggle);
+                window(key, WindowAction::ZoomToggle, "Toggle zoom");
             }
             for key in ["m", "<C-M>"] {
-                map(&format!("{prefix}{key}"), IambAction::ToggleScrollbackFocus.into());
+                map(
+                    &format!("{prefix}{key}"),
+                    IambAction::ToggleScrollbackFocus.into(),
+                    "Draft / timeline",
+                );
             }
         }
     }
@@ -802,6 +859,9 @@ impl InputBindings<TerminalKey, HelixStep> for ApplicationSettings {
                 let step = HelixStep::action(MacroAction::Run(run.clone(), Count::Contextual));
                 let input = input.iter().map(once).collect::<Vec<_>>();
                 for mode in &modes.0 {
+                    let label =
+                        run.strip_suffix("<Enter>").filter(|s| s.starts_with(':')).unwrap_or(run);
+                    hints::register(bindings, *mode, &input, label);
                     bindings.add_mapping(*mode, &input, &step);
                 }
             }

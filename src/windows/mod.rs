@@ -613,7 +613,7 @@ impl IambWindow {
         let id = id.to_owned();
 
         let msg_id = match self {
-            IambWindow::Room(RoomState::Chat(chat)) => chat.current_message(store),
+            IambWindow::Room(RoomState::Chat(chat)) => chat.state().current_message(store),
             IambWindow::Room(RoomState::Message(message)) => Some(message.id().to_owned()),
             _ => None,
         };
@@ -731,6 +731,12 @@ impl TerminalCursor for IambWindow {
 
 impl WindowOps<IambInfo> for IambWindow {
     fn draw(&mut self, area: Rect, buf: &mut Buffer, focused: bool, store: &mut ProgramStore) {
+        // A closed buffer may still have handles in other tabs or jump history.
+        if let Self::Room(RoomState::Chat(chat)) = self &&
+            !chat.is_open(store)
+        {
+            *self = Self::ChatList(RoomListState::new(IambBufferId::ChatList, vec![]));
+        }
         let ChatStore {
             collator,
             rooms,

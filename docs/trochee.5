@@ -202,6 +202,12 @@ for more details.
 Defines whether searches ignore case. Defaults to false.
 .It Sy input_prompt
 Override the default message bar prompt.
+.It Sy key_hints
+Show the possible next keys after a prefix, including macros for the current mode.
+Defaults to true.
+.It Sy key_hint_delay_ms
+Delay before showing key hints, in milliseconds. Defaults to 300.
+Set to 0 to show hints immediately. The next key always works without waiting.
 .It Sy log_level
 Specifies the lowest log level that should be shown.
 Possible values are:
@@ -397,6 +403,10 @@ Defaults to 4.
 .It Sy ssl_verify
 Enable SSL verification for the HTTP requests.
 Defaults to true.
+.It Sy window_first
+In Normal and Select modes, use w as another prefix for Ctrl-W window actions.
+For example, wh focuses the pane on the left.
+Defaults to false so that w selects to the next word immediately.
 .El
 .Ss Example 1: Avoid showing Emojis (useful for terminals w/o support)
 .Bd -literal -offset indent
@@ -1215,6 +1225,11 @@ to delete a word.
 .Bd -literal -offset indent
 [macros."normal|select"]
 "V" = "<C-W>m"
+.Ed
+.Ss Example 3: Show a custom action after Space w
+.Bd -literal -offset indent
+[macros.normal]
+"<Space>wa" = ":chats<Enter>"
 .Ed
 .Sh DIRECTORIES
 Specifies the directories to save data in.

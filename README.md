@@ -92,8 +92,18 @@ Select first, then act. With the cursor on the first letter of `one two three`,
 | `s` / `S` | Select matches or split the selection by a regular expression |
 | `/` / `?` / `n` / `N` | Search forward or backward, then repeat or reverse the search |
 | `gg` / `ge` | Jump to the beginning or end |
+| `Space b` / `:buffers` | Filter open chats and threads, select with ↑/↓, switch with `Enter` or close with `Ctrl-D` |
+| `Space w` or `Ctrl-W` then `h` / `j` / `k` / `l` | Focus the pane to the left, below, above or to the right |
 | `Ctrl-W m` | Toggle between the draft and the timeline; use `v` then `k` or `j` and `y` to copy several messages |
 | `Ctrl-W z` / `gn` / `gp` | Zoom the window, switch to the next or previous tab |
+
+Closing a pane keeps the chat buffer open for the rest of the session. Return
+to it to resume a reply or pick up where you were reading. The picker won't
+close a buffer with an unfinished draft.
+
+Pause after a prefix like `Space w` to see the next keys for the current mode,
+including your own macros. `Esc` cancels the sequence. See the [full example](config.full.toml)
+to configure the delay or opt into `w` as a window prefix.
 
 ### Audio calls
 
@@ -118,8 +128,7 @@ cargo build --locked --no-default-features --features bundled,desktop
 
 ## Roadmap
 
-Next up: a chat buffer picker and Helix-style hints for built-in and custom
-keybindings. The [roadmap](ROADMAP.md) covers the remaining alpha milestones,
+The [roadmap](ROADMAP.md) covers the remaining alpha milestones,
 beta testing and the criteria for `0.1.0-rc.1`. MatrixRTC, group calls, Jitsi
 and terminal video are planned for later releases.
 

@@ -659,9 +659,9 @@ fn complete_cmdarg(
         "verify" => complete_iamb_verify(args, store),
 
         // These have no arguments
-        "cancel" | "chats" | "dms" | "editor" | "edit" | "forget" | "invites" | "leave" |
-        "members" | "mentions" | "message" | "pin" | "pinned" | "unpin" | "replied" | "reply" |
-        "rooms" | "welcome" => vec![],
+        "buffers" | "cancel" | "chats" | "dms" | "editor" | "edit" | "forget" | "invites" |
+        "leave" | "members" | "mentions" | "message" | "pin" | "pinned" | "unpin" | "replied" |
+        "reply" | "rooms" | "welcome" => vec![],
 
         "abo" | "aboveleft" | "bel" | "belowright" | "hor" | "horizontal" | "lefta" |
         "leftabove" | "rightb" | "rightbelow" | "tab" | "vert" | "vertical" => {

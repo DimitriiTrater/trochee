@@ -35,7 +35,7 @@ use matrix_sdk::ruma::events::invite_permission_config::{
 use modalkit::actions::{Commandable, TabAction, TabContainer, TabCount, WindowContainer};
 use modalkit::crossterm;
 use modalkit::crossterm::cursor::SetCursorStyle;
-use modalkit::crossterm::event::{Event, KeyEventKind, MouseEventKind, poll, read};
+use modalkit::crossterm::event::{Event, KeyEvent, KeyEventKind, MouseEventKind, poll, read};
 use modalkit::editing::key::KeyManager;
 use modalkit::editing::store::Store;
 use modalkit::keybindings::dialog::Pager;
@@ -61,6 +61,7 @@ use crate::windows::IambWindow;
 use crate::worker::{ClientWorker, LoginStyle, create_room};
 
 mod base;
+mod buffers;
 #[cfg(feature = "audio-calls")]
 mod calls;
 mod commands;
@@ -246,6 +247,8 @@ struct Application {
 
     /// Mapped keybindings.
     bindings: KeyManager<TerminalKey, ProgramAction, RepeatType>,
+    hints: keybindings::hints::SharedHints,
+    picker: Option<buffers::Picker>,
 
     /// Pending actions to run.
     actstack: VecDeque<(ProgramAction, ProgramContext)>,
@@ -272,6 +275,7 @@ impl Application {
 
         let mut bindings = crate::keybindings::setup_keybindings(&settings.tunables);
         settings.setup(&mut bindings);
+        let hints = bindings.state().hints.clone();
         let bindings = KeyManager::new(bindings);
 
         let mut locked = store.lock().await;
@@ -289,6 +293,8 @@ impl Application {
             terminal,
             theme,
             bindings,
+            hints,
+            picker: None,
             actstack,
             screen,
             focused: true,
@@ -359,9 +365,15 @@ impl Application {
                 .focus(focused);
             f.render_stateful_widget(screen, area, sstate);
 
+            if let Some(picker) = &self.picker {
+                picker.draw(f, area, &theme);
+                return;
+            }
+
             if hide_cursor {
                 return;
             }
+            self.hints.borrow().draw(f, area, &theme);
 
             if let Some((cx, cy)) = sstate.get_term_cursor() {
                 if let Some(c) = cursor.get_indicator() {
@@ -390,12 +402,34 @@ impl Application {
         Ok(())
     }
 
+    async fn picker_input(&mut self, key: KeyEvent) {
+        let Some(picker) = &mut self.picker else {
+            return;
+        };
+        let mut store = self.store.lock().await;
+        let choice = picker.input(key, &mut store);
+        if matches!(choice, buffers::Choice::Stay) {
+            return;
+        }
+        self.picker = None;
+        if let buffers::Choice::Switch(id) = choice &&
+            self.screen.current_window().is_none_or(|w| w.id() != id)
+        {
+            let action = WindowAction::Switch(OpenTarget::Application(id), OpenFlags::NONE);
+            if let Err(e) =
+                self.screen.window_command(&action, &ProgramContext::default(), &mut store)
+            {
+                self.screen.push_error(e);
+            }
+        }
+    }
+
     async fn step(&mut self) -> Result<TerminalKey, std::io::Error> {
         loop {
             self.redraw(self.dirty, self.store.clone().lock().await.deref_mut())?;
             self.dirty = false;
 
-            if !poll(Duration::from_secs(1))? {
+            if !poll(self.hints.borrow().timeout())? {
                 // Redraw in case there's new messages to show.
                 continue;
             }
@@ -406,8 +440,13 @@ impl Application {
                         continue;
                     }
 
+                    if self.picker.is_some() {
+                        self.picker_input(ke).await;
+                        continue;
+                    }
                     return Ok(ke.into());
                 },
+                Event::Mouse(_) if self.picker.is_some() => continue,
                 Event::Mouse(me) => {
                     let dir = match me.kind {
                         MouseEventKind::ScrollUp => MoveDir2D::Up,
@@ -448,6 +487,10 @@ impl Application {
                     // We'll redraw for the new size next time step() is called.
                 },
                 Event::Paste(s) => {
+                    if let Some(picker) = &mut self.picker {
+                        picker.append(&s);
+                        continue;
+                    }
                     let act = InsertTextAction::Transcribe(s, MoveDir1D::Previous, 1.into());
                     let act = EditorAction::from(act);
                     let ctx = ProgramContext::default();
@@ -598,6 +641,11 @@ impl Application {
         }
 
         let info = match action {
+            IambAction::Buffers => {
+                let current = self.screen.current_window().map(Window::id);
+                self.picker = Some(buffers::Picker::new(&store.application, current));
+                None
+            },
             #[cfg(feature = "audio-calls")]
             IambAction::Call(act) => {
                 let room = if act == calls::CallAction::Start {

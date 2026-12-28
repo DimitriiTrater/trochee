@@ -24,21 +24,12 @@ publish another alpha or beta with a new version and tag.
 
 ### `0.1.0-alpha.2` — Buffers and key hints
 
-- [ ] List, search, switch and close open buffers independently of the panes
-      displaying them. Closing a pane should leave its conversation available.
-- [ ] Restore the reply target, cursor, selection and reading position when
-      reopening a hidden buffer with an unfinished draft.
-- [ ] Offer a window-first keymap with `w` followed by `h`, `j`, `k` or `l`
-      for left, down, up or right. Keep `w` as a word motion in the default
-      keymap so `wd` and `v2wd` still work without a timeout.
-- [ ] After a prefix such as `Space`, `g` or `Ctrl-W`, show a small popup
-      listing valid next keys and a short description of each action.
-- [ ] Use the active mode's keymap, including user-defined bindings and macros.
-      When a user remaps a key, show only the action it actually runs.
-- [ ] Narrow the hints after each key in a longer sequence. Close the popup
-      when the action runs or `Esc` cancels the sequence.
-- [ ] Let users adjust the popup delay or turn hints off. Accept the next key
-      immediately, even before the popup appears.
+- [ ] Try `Space b` with real rooms and threads in two panes. Close a pane,
+      filter the picker, and verify the cursor and selection on return.
+      Check that `Ctrl-D` protects unfinished drafts.
+- [ ] Test prefix hints in a small terminal with custom macros, with the delay
+      set to zero and with hints disabled. Check `w h/j/k/l` with `window_first`
+      enabled and `wd` / `v2wd` with the default keymap.
 
 **Ready when:** switching between three chats in two panes preserves an
 unfinished reply and its reading position. A custom `Space w a` binding for

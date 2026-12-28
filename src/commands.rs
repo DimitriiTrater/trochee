@@ -496,6 +496,13 @@ fn iamb_rooms(desc: CommandDescription, ctx: &mut ProgContext) -> ProgResult {
     return Ok(step);
 }
 
+fn iamb_buffers(desc: CommandDescription, ctx: &mut ProgContext) -> ProgResult {
+    if !desc.arg.text.is_empty() {
+        return Err(CommandError::InvalidArgument);
+    }
+    Ok(CommandStep::Continue(IambAction::Buffers.into(), ctx.context.clone()))
+}
+
 fn iamb_chats(desc: CommandDescription, ctx: &mut ProgContext) -> ProgResult {
     if !desc.arg.text.is_empty() {
         return Result::Err(CommandError::InvalidArgument);
@@ -1189,6 +1196,11 @@ fn iamb_logout(desc: CommandDescription, ctx: &mut ProgContext) -> ProgResult {
 }
 
 pub fn add_iamb_commands(cmds: &mut ProgramCommands) {
+    cmds.add_command(ProgramCommand {
+        name: "buffers".into(),
+        aliases: vec![],
+        f: iamb_buffers,
+    });
     #[cfg(feature = "audio-calls")]
     cmds.add_command(ProgramCommand { name: "call".into(), aliases: vec![], f: iamb_call });
     cmds.add_command(ProgramCommand {

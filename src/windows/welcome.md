@@ -13,6 +13,10 @@ Type `:chats` and press `Enter`. Choose a chat with `j`/`k` and press `Enter`.
 
 ## Getting around
 
+- `Space b` or `:buffers` lists open chats. Type to filter, use arrows and `Enter` to switch.
+- `Ctrl-D` in the picker closes a buffer. Closing a pane keeps its chat and draft available.
+- Pause after `Space`, `g` or `Ctrl-W` to see possible next keys. `Esc` cancels.
+- `Space w` then `h`/`j`/`k`/`l` moves between panes.
 - `Ctrl-W m` switches between the draft and the timeline. Try `vkk` then `y` to copy three messages.
 - `gg` and `ge` jump to the beginning and end. `/` searches, `n` repeats.
 - `gn` and `gp` switch tabs. `Ctrl-W z` toggles full screen for the current window.

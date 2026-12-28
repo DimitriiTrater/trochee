@@ -714,6 +714,9 @@ pub enum KeysAction {
 /// See [the commands module][super::commands] for where these are usually created.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum IambAction {
+    /// Pick a conversation already open in this session.
+    Buffers,
+
     /// Control the current audio call.
     #[cfg(feature = "audio-calls")]
     Call(crate::calls::CallAction),
@@ -819,7 +822,7 @@ impl ApplicationAction for IambAction {
             #[cfg(feature = "audio-calls")]
             IambAction::Call(..) => SequenceStatus::Break,
             IambAction::ChangeTheme(..) => SequenceStatus::Break,
-            IambAction::ClearUnreads => SequenceStatus::Break,
+            IambAction::Buffers | IambAction::ClearUnreads => SequenceStatus::Break,
             IambAction::Homeserver(..) => SequenceStatus::Break,
             IambAction::Keys(..) => SequenceStatus::Break,
             IambAction::Message(..) => SequenceStatus::Break,
@@ -841,7 +844,7 @@ impl ApplicationAction for IambAction {
             #[cfg(feature = "audio-calls")]
             IambAction::Call(..) => SequenceStatus::Atom,
             IambAction::ChangeTheme(..) => SequenceStatus::Atom,
-            IambAction::ClearUnreads => SequenceStatus::Atom,
+            IambAction::Buffers | IambAction::ClearUnreads => SequenceStatus::Atom,
             IambAction::Homeserver(..) => SequenceStatus::Atom,
             IambAction::Keys(..) => SequenceStatus::Atom,
             IambAction::Message(..) => SequenceStatus::Atom,
@@ -863,7 +866,7 @@ impl ApplicationAction for IambAction {
             #[cfg(feature = "audio-calls")]
             IambAction::Call(..) => SequenceStatus::Ignore,
             IambAction::ChangeTheme(..) => SequenceStatus::Ignore,
-            IambAction::ClearUnreads => SequenceStatus::Ignore,
+            IambAction::Buffers | IambAction::ClearUnreads => SequenceStatus::Ignore,
             IambAction::Homeserver(..) => SequenceStatus::Ignore,
             IambAction::Keys(..) => SequenceStatus::Ignore,
             IambAction::Message(..) => SequenceStatus::Ignore,
@@ -885,7 +888,7 @@ impl ApplicationAction for IambAction {
             #[cfg(feature = "audio-calls")]
             IambAction::Call(..) => false,
             IambAction::ChangeTheme(..) => false,
-            IambAction::ClearUnreads => false,
+            IambAction::Buffers | IambAction::ClearUnreads => false,
             IambAction::Homeserver(..) => false,
             IambAction::Message(..) => false,
             IambAction::Space(..) => false,
@@ -2580,6 +2583,9 @@ impl RoomNeeds {
 
 /// The main application state.
 pub struct ChatStore {
+    /// Open conversations, including those no longer displayed in a pane.
+    pub chats: indexmap::IndexMap<IambId, crate::windows::room::ChatBuffer>,
+
     /// The current call, shared by all tabs.
     #[cfg(feature = "audio-calls")]
     pub call: Option<crate::calls::Call>,
@@ -2656,6 +2662,7 @@ impl ChatStore {
         let cmds = crate::commands::setup_commands(&settings.aliases)?;
 
         let store = ChatStore {
+            chats: Default::default(),
             #[cfg(feature = "audio-calls")]
             call: None,
             worker,
