@@ -10,9 +10,9 @@ for shipped features.
 | Target | What needs to be ready |
 | --- | --- |
 | `0.1.0-alpha.2` | Buffer picker and Helix-style key hints |
-| `0.1.0-alpha.3` | Dockable chat tree |
+| `0.1.0-alpha.3` | Dockable chat tree and Matrix user profiles |
 | `0.1.0-alpha.4` | Slash command completion, highlighting and incoming effects |
-| `0.1.0-alpha.5` | Live audio device switching and audible ringing |
+| `0.1.0-alpha.5` | Voice message playback, live audio device switching and audible ringing |
 | `0.1.0-beta.1` | Feature freeze and daily-use testing |
 | `0.1.0-beta.2` | Fixes from testing, compatibility and upgrade checks |
 | `0.1.0-rc.1` | A release build ready for final verification |
@@ -44,7 +44,7 @@ publish another alpha or beta with a new version and tag.
 unfinished reply and its reading position. A custom `Space w a` binding for
 `:chats` appears alongside the built-in actions after pressing `Space w`.
 
-### `0.1.0-alpha.3` — Chat tree
+### `0.1.0-alpha.3` — Chat tree and Matrix user profiles
 
 - [ ] Show nested Spaces, rooms, direct messages and chats outside any Space.
       Include unread counts, mentions, filtering and collapsible branches.
@@ -53,9 +53,15 @@ unfinished reply and its reading position. A custom `Space w a` binding for
 - [ ] Use the same directional keys to move between the tree and chat panes.
       Open a chat in the last focused chat pane without replacing a pinned tree.
 - [ ] Restore the tree's placement, size and expanded branches with the layout.
+- [ ] Open a single view of your own Matrix profile with your full Matrix ID,
+      display name and avatar. Provide a text fallback for terminals without graphics.
+- [ ] View another user's profile from a message, the room member list or a
+      Matrix ID. Distinguish room-specific names and avatars from account defaults.
 
 **Ready when:** moving the tree from the left to the bottom keeps both chat
 panes reachable by keyboard. Restarting restores the new layout and expanded branches.
+You can open your own profile, tell two members with the same name apart by
+Matrix ID and return to the chat without losing your draft or reading position.
 
 ### `0.1.0-alpha.4` — Slash commands and incoming effects
 
@@ -69,8 +75,14 @@ panes reachable by keyboard. Restarting restores the new layout and expanded bra
 **Ready when:** typing `/con` suggests `/confetti`. A new `/confetti Hello`
 message from Element plays once, and `Hello` remains readable with animations off.
 
-### `0.1.0-alpha.5` — Audio devices
+### `0.1.0-alpha.5` — Voice messages and audio devices
 
+- [ ] Play voice messages directly from the timeline in both encrypted and
+      unencrypted rooms, using the selected audio output.
+- [ ] Add keyboard controls to pause, resume, seek and stop playback. Show
+      elapsed time and total duration when available.
+- [ ] Pause playback when answering or starting a call. Report download,
+      decryption and decoding failures without interrupting chat.
 - [ ] List microphones and playback devices separately. Let users choose the
       system default or save preferred devices per profile.
 - [ ] Switch between headphones and speakers or change the microphone during
@@ -80,12 +92,14 @@ message from Element plays once, and `Hello` remains readable with animations of
 - [ ] Add an optional audible ringtone that stops when the call is answered
       on any device, rejected, cancelled or timed out.
 
-**Ready when:** switching microphones and speakers while muted keeps the call
-connected and sends no microphone audio until the user unmutes.
+**Ready when:** you can play a voice message from Element in an encrypted room,
+pause it, seek and resume without opening an external player. Answering a call
+pauses playback. Switching microphones and speakers while muted keeps the call
+connected and sends no microphone audio until you unmute.
 
 ### Leaving alpha
 
-- [ ] Pass the four scenarios above and document the new controls in `:welcome`,
+- [ ] Pass the scenarios above and document the new controls in `:welcome`,
       the manuals and the example configuration.
 - [ ] Check sign-in, device verification, encrypted messaging and a direct
       audio call on a fresh profile. Resolve any blockers before inviting beta testers.
