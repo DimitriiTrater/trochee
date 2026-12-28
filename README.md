@@ -92,6 +92,7 @@ Select first, then act. With the cursor on the first letter of `one two three`,
 | `s` / `S` | Select matches or split the selection by a regular expression |
 | `/` / `?` / `n` / `N` | Search forward or backward, then repeat or reverse the search |
 | `gg` / `ge` | Jump to the beginning or end |
+| `:` | List commands and aliases. Type to filter, cycle with `Tab` / `Shift-Tab`, then press `Enter` to run |
 | `Space b` / `:buffers` | Filter open chats and threads, select with ↑/↓, switch with `Enter` or close with `Ctrl-D` |
 | `Space w` or `Ctrl-W` then `h` / `j` / `k` / `l` | Focus the pane to the left, below, above or to the right |
 | `Ctrl-W m` | Toggle between the draft and the timeline; use `v` then `k` or `j` and `y` to copy several messages |

@@ -1928,6 +1928,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn scrolling_keeps_the_hardware_cursor_hidden_on_every_frame() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+
+        let mut store = mock_store().await;
+        let mut history = ScrollbackState::new(TEST_ROOM1_ID.clone(), None);
+        let mut terminal = Terminal::new(TestBackend::new(60, 8)).unwrap();
+        terminal.show_cursor().unwrap();
+        for key in [MSG3_KEY.clone(), MSG4_KEY.clone(), MSG3_KEY.clone()] {
+            history.goto_message(key);
+            terminal
+                .draw(|f| {
+                    let area = f.area();
+                    history.draw(area, f.buffer_mut(), true, &mut store);
+                    crate::draw_cursor(f, &history, Default::default(), crate::CursorShape::Block);
+                })
+                .unwrap();
+            assert!(!terminal.backend().cursor_visible());
+        }
+    }
+
+    #[tokio::test]
     async fn test_draw_marks_room_read() {
         let draw_focused_room = |read_receipt_send| {
             async move {

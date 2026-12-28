@@ -13,6 +13,7 @@ Type `:chats` and press `Enter`. Choose a chat with `j`/`k` and press `Enter`.
 
 ## Getting around
 
+- `:` lists commands and aliases. Type to filter, cycle with `Tab` / `Shift-Tab`, press `Enter` to run.
 - `Space b` or `:buffers` lists open chats. Type to filter, use arrows and `Enter` to switch.
 - `Ctrl-D` in the picker closes a buffer. Closing a pane keeps its chat and draft available.
 - Pause after `Space`, `g` or `Ctrl-W` to see possible next keys. `Esc` cancels.

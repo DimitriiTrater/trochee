@@ -36,6 +36,7 @@ use modalkit::actions::{Commandable, TabAction, TabContainer, TabCount, WindowCo
 use modalkit::crossterm;
 use modalkit::crossterm::cursor::SetCursorStyle;
 use modalkit::crossterm::event::{Event, KeyEvent, KeyEventKind, MouseEventKind, poll, read};
+use modalkit::editing::cursor::CursorStyle;
 use modalkit::editing::key::KeyManager;
 use modalkit::editing::store::Store;
 use modalkit::keybindings::dialog::Pager;
@@ -45,15 +46,15 @@ use modalkit_ratatui::cmdbar::CommandBarState;
 use modalkit_ratatui::screen::{Screen, ScreenState, TabbedLayoutDescription};
 use modalkit_ratatui::windows::{WindowLayoutDescription, WindowLayoutState};
 use modalkit_ratatui::{TerminalExtOps, Window};
-use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use ratatui::{Frame, Terminal};
 use tokio::sync::Mutex as AsyncMutex;
 use tracing::Level;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{EnvFilter, FmtSubscriber};
 
 use crate::base::{HomeserverAction, KeysAction};
-use crate::completions::IambCompleter;
+use crate::completions::{CommandMenu, IambCompleter};
 use crate::config::{CursorShape, Iamb};
 use crate::prelude::*;
 use crate::util::{restore_tty, setup_tty};
@@ -228,6 +229,36 @@ fn setup_screen(
     return Ok(ScreenState::new(win, cmd));
 }
 
+fn draw_cursor(
+    frame: &mut Frame,
+    screen: &impl TerminalCursor,
+    cursor: CursorStyle,
+    shape: CursorShape,
+) {
+    // Requesting a position makes ratatui show the cursor on this frame.
+    // Hiding it after the flush flashes it at the timeline's logical cursor.
+    if screen.hide_term_cursor() {
+        return;
+    }
+    let Some((cx, cy)) = screen.get_term_cursor() else {
+        return;
+    };
+    if let Some(c) = cursor.get_indicator() {
+        let style = Style::default().fg(Color::Green);
+        let span = Span::styled(c.to_string(), style);
+        frame.render_widget(Paragraph::new(span), Rect::new(cx, cy, 1, 1));
+    }
+    if shape == CursorShape::Auto {
+        let shape = match cursor.get_insert_style() {
+            Some(InsertStyle::Insert) => CursorShape::Line,
+            Some(InsertStyle::Replace) => CursorShape::Underline,
+            None => CursorShape::Block,
+        };
+        let _ = crossterm::execute!(stdout(), SetCursorStyle::from(shape));
+    }
+    frame.set_cursor_position((cx, cy));
+}
+
 /// The main application state and event loop.
 struct Application {
     /// Terminal backend.
@@ -249,6 +280,7 @@ struct Application {
     bindings: KeyManager<TerminalKey, ProgramAction, RepeatType>,
     hints: keybindings::hints::SharedHints,
     picker: Option<buffers::Picker>,
+    command_menu: Option<CommandMenu>,
 
     /// Pending actions to run.
     actstack: VecDeque<(ProgramAction, ProgramContext)>,
@@ -295,6 +327,7 @@ impl Application {
             bindings,
             hints,
             picker: None,
+            command_menu: None,
             actstack,
             screen,
             focused: true,
@@ -373,32 +406,18 @@ impl Application {
             if hide_cursor {
                 return;
             }
+            if let Some(menu) = &self.command_menu {
+                menu.draw(f, area, store);
+            }
             self.hints.borrow().draw(f, area, &theme);
 
-            if let Some((cx, cy)) = sstate.get_term_cursor() {
-                if let Some(c) = cursor.get_indicator() {
-                    let style = Style::default().fg(Color::Green);
-                    let span = Span::styled(c.to_string(), style);
-                    let para = Paragraph::new(span);
-                    let inner = Rect::new(cx, cy, 1, 1);
-                    f.render_widget(para, inner)
-                }
-                if store.application.settings.tunables.terminal.cursor_shape == CursorShape::Auto {
-                    let shape = match cursor.get_insert_style() {
-                        Some(InsertStyle::Insert) => CursorShape::Line,
-                        Some(InsertStyle::Replace) => CursorShape::Underline,
-                        None => CursorShape::Block,
-                    };
-                    let _ = crossterm::execute!(stdout(), SetCursorStyle::from(shape));
-                }
-
-                f.set_cursor_position((cx, cy));
-            }
+            draw_cursor(
+                f,
+                sstate,
+                cursor,
+                store.application.settings.tunables.terminal.cursor_shape,
+            );
         })?;
-        if sstate.hide_term_cursor() {
-            term.hide_cursor()?;
-        }
-
         Ok(())
     }
 
@@ -491,6 +510,9 @@ impl Application {
                         picker.append(&s);
                         continue;
                     }
+                    if let Some(menu) = &mut self.command_menu {
+                        menu.reset_selection();
+                    }
                     let act = InsertTextAction::Transcribe(s, MoveDir1D::Previous, 1.into());
                     let act = EditorAction::from(act);
                     let ctx = ProgramContext::default();
@@ -541,6 +563,9 @@ impl Application {
             Action::NoOp => None,
 
             Action::Editor(act) => {
+                if let Some(menu) = &mut self.command_menu {
+                    menu.before_edit(&act, store);
+                }
                 match self.screen.editor_command(&act, &ctx, store) {
                     Ok(info) => info,
                     Err(EditError::WrongBuffer(content)) if act.is_switchable(&ctx) => {
@@ -562,7 +587,11 @@ impl Application {
 
             // Simple delegations.
             Action::Application(act) => self.iamb_run(act, ctx, store).await?,
-            Action::CommandBar(act) => self.screen.command_bar(&act, &ctx)?,
+            Action::CommandBar(act) => {
+                let info = self.screen.command_bar(&act, &ctx)?;
+                self.command_menu = CommandMenu::for_action(&act);
+                info
+            },
             Action::Macro(act) => self.bindings.macro_command(&act, &ctx, store)?,
             Action::Scroll(style) => self.screen.scroll(&style, &ctx, store)?,
             Action::ShowInfoMessage(info) => Some(info),
@@ -597,6 +626,9 @@ impl Application {
 
             // Actions that create more Actions.
             Action::Prompt(act) => {
+                if let Some(menu) = &mut self.command_menu {
+                    menu.reset_selection();
+                }
                 let acts = self.screen.prompt(&act, &ctx, store)?;
                 self.action_prepend(acts);
 

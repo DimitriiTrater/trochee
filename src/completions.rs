@@ -9,6 +9,9 @@ use modalkit::env::vim::command::CommandDescription;
 use crate::base::MATRIX_ID_WORD;
 use crate::prelude::*;
 
+mod menu;
+pub use menu::CommandMenu;
+
 mod parse {
     use nom::branch::alt;
     use nom::bytes::complete::{escaped_transform, is_not, tag};
@@ -692,28 +695,25 @@ fn complete_cmdarg(
     completions
 }
 
-/// Tab completion for command names.
-fn complete_cmdname(
-    desc: CommandDescription,
-    text: &EditRope,
-    cursor: &mut Cursor,
-    store: &ChatStore,
-) -> Vec<String> {
-    // Complete command name and set cursor position.
-    let _ = text.get_prefix_word_mut(cursor, &WordStyle::Little);
-    let mut comps = store.cmds.complete_name(desc.command.as_str());
-
-    comps.extend(store.cmds.complete_aliases(desc.command.as_str()));
-
-    comps
+/// The menu and Tab must agree on the order, including aliases that shadow names.
+fn command_names(prefix: &str, store: &ChatStore) -> Vec<String> {
+    let mut names = store.cmds.complete_name(prefix);
+    let mut aliases = store.cmds.complete_aliases(prefix);
+    aliases.retain(|alias| !names.contains(alias));
+    names.extend(aliases);
+    names
 }
 
 /// Tab completion for commands.
 fn complete_cmd(cmd: &str, text: &EditRope, cursor: &mut Cursor, store: &ChatStore) -> Vec<String> {
+    if cmd.is_empty() {
+        return command_names("", store);
+    }
     match CommandDescription::from_str(cmd) {
         Ok(desc) => {
             if desc.arg.untrimmed.is_empty() {
-                complete_cmdname(desc, text, cursor, store)
+                let _ = text.get_prefix_word_mut(cursor, &WordStyle::Little);
+                command_names(&desc.command, store)
             } else {
                 // Complete command argument.
                 complete_cmdarg(desc, text, cursor, store)
