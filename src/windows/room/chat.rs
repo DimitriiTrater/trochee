@@ -1424,10 +1424,10 @@ impl StatefulWidget for Chat<'_> {
             state.focus == RoomFocus::MessageBar &&
             !msgbar_readonly
         {
-            crate::completions::draw_slash_menu(
+            crate::completions::draw_composer_menu(
                 buf,
                 scrollarea,
-                &self.store.application.settings.theme,
+                &mut self.store.application,
                 &mut state.tbox,
             );
         }
@@ -1619,19 +1619,20 @@ mod tests {
         (store, ids)
     }
 
-    #[tokio::test]
-    async fn slash_hints_follow_the_focused_draft_and_complete_only_the_command() {
+    fn draft_input(
+        mut store: ProgramStore,
+        id: IambId,
+    ) -> impl FnMut(&str, bool) -> (String, String) {
         use modalkit_ratatui::Window;
 
         use crate::completions::IambCompleter;
         use crate::windows::IambWindow;
 
-        let (mut store, ids) = joined_store().await;
         store.completer = Box::new(IambCompleter);
         store.application.settings.tunables.typing_notice_send = false;
-        let mut pane = IambWindow::open(ids[0].clone(), OpenFlags::NONE, &mut store).unwrap();
+        let mut pane = IambWindow::open(id.clone(), OpenFlags::NONE, &mut store).unwrap();
         let mut keys = crate::keybindings::setup_keybindings(&store.application.settings.tunables);
-        let mut type_keys = |input: &str, focused| {
+        move |input: &str, focused| {
             for (act, ctx) in keys.execute_macro(input, 1).unwrap() {
                 if let Action::Editor(act) = act {
                     pane.editor_command(&act, &ctx, &mut store).unwrap();
@@ -1642,9 +1643,74 @@ mod tests {
             let mut buf = Buffer::empty(area);
             pane.draw(area, &mut buf, focused, &mut store);
             let text: String = buf.content().iter().map(|cell| cell.symbol()).collect();
-            let draft = store.application.chats[&ids[0]].state().tbox.get_text();
+            let draft = store.application.chats[&id].state().tbox.get_text();
             (text, draft)
+        }
+    }
+
+    #[tokio::test]
+    async fn mention_hints_filter_and_insert_the_selected_matrix_user() {
+        use crate::tests::{TEST_USER1, TEST_USER2, TEST_USER3, TEST_USER4};
+
+        let (mut store, [id, ..]) = joined_store().await;
+        let members = &mut store.application.get_room_info(TEST_ROOM1_ID.clone()).display_names;
+        members.set(TEST_USER1.clone(), Some("Маша".into()), true);
+        members.set(TEST_USER2.clone(), Some("Маша".into()), true);
+        members.set(TEST_USER3.clone(), None, true);
+        members.set(TEST_USER4.clone(), Some("Former member".into()), false);
+        let mut type_keys = draft_input(store, id);
+        let (menu, draft) = type_keys("iПривет, @", true);
+        assert_eq!(draft, "Привет, @\n");
+        assert!(menu.contains("Mentions · 3") && menu.contains("Tab / Shift-Tab"));
+        assert!(menu.contains("Маша @user1:example.com"));
+        assert!(menu.contains("Маша @user2:example.com"));
+        assert!(menu.contains("@user3:example.com") && !menu.contains("Former member"));
+        assert!(!type_keys("м", false).0.contains("Mentions"));
+        let (filtered, _) = type_keys("а", true);
+        assert!(filtered.contains("Mentions · 2") && !filtered.contains("@user3:"));
+        assert_eq!(type_keys("<Tab>", true).1, "Привет, [Маша][@user1:example.com]\n");
+        assert_eq!(type_keys("<Tab>", true).1, "Привет, [Маша][@user2:example.com]\n");
+        let (closed, draft) = type_keys("<S-Tab>!", true);
+        assert!(!closed.contains("Mentions"));
+        assert_eq!(draft, "Привет, [Маша][@user1:example.com]!\n");
+        let msg = text_to_message(draft.trim().into(), Default::default());
+        let MessageType::Text(content) = msg.msgtype else {
+            panic!()
         };
+        assert_eq!(extract_mentions(&content).user_ids, [TEST_USER1.clone()].into());
+        let (by_id, _) = type_keys("<C-J>@USER3", true);
+        assert!(by_id.contains("Mentions · 1"));
+        assert!(
+            type_keys("<Tab>", true)
+                .1
+                .ends_with("[@user3:example.com][@user3:example.com]\n")
+        );
+        assert!(!type_keys(" test@user", true).0.contains("Mentions"));
+    }
+
+    #[tokio::test]
+    async fn mention_matches_follow_room_changes_and_treat_names_as_text() {
+        use crate::tests::{TEST_USER1, TEST_USER2};
+
+        let mut store = mock_store().await;
+        let members = &mut store.application.get_room_info(TEST_ROOM1_ID.clone()).display_names;
+        assert!(members.complete_mention("@alice").is_empty());
+        members.set(TEST_USER1.clone(), Some(format!("Alice][{0}] [Alice", *TEST_USER2)), true);
+        let matches = members.complete_mention("@alice");
+        let msg = text_to_message(matches[0].as_str().into(), Default::default());
+        let MessageType::Text(content) = msg.msgtype else {
+            panic!()
+        };
+        assert_eq!(extract_mentions(&content).user_ids, [TEST_USER1.clone()].into());
+        members.set(TEST_USER1.clone(), Some("Alice".into()), false);
+        assert!(members.complete_mention("@alice").is_empty());
+        assert!(members.complete_mention("@user1").is_empty());
+    }
+
+    #[tokio::test]
+    async fn slash_hints_follow_the_focused_draft_and_complete_only_the_command() {
+        let (store, [id, ..]) = joined_store().await;
+        let mut type_keys = draft_input(store, id);
         let (menu, draft) = type_keys("i/", true);
         assert!(menu.contains("Message commands") && menu.contains("Tab / Shift-Tab"));
         assert!(menu.contains("/confetti Congratulations!") && menu.contains("/hearts"));

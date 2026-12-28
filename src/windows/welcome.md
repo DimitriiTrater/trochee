@@ -6,6 +6,7 @@ Type `:chats` and press `Enter`. Choose a chat with `j`/`k` and press `Enter`.
 
 - `i` starts typing. `Enter` sends, `Ctrl-J` or `Shift-Enter` adds a line.
 - Start a draft with `/` to see message commands. Try `/con` then `Tab` for `/confetti `.
+- Type `@` to mention a room member. Filter by name or Matrix ID and cycle with `Tab` / `Shift-Tab`.
 - `Esc` returns to Normal mode. Select first, then act: `wd` deletes a word.
 - `x` selects a line, `%` the whole draft. `d` deletes, `c` changes, `y` copies.
 - `v` extends a selection as you move. `Esc` keeps it; `;` collapses it.

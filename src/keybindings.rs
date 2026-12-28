@@ -936,6 +936,15 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mentions_respect_word_boundaries_and_existing_text() {
+        assert_eq!(compose(", hi!", "i@us<Tab>").await, "[User 2][@user2:example.com], hi!\n");
+        assert_eq!(compose("", "i[@us<C-N>").await, "[User 2][@user2:example.com]\n");
+        for text in ["test@us", "https://example.com/@us", "@nobody", "пример@us"] {
+            assert_eq!(compose(text, "A<Tab>").await, format!("{text}\t\n"));
+        }
+    }
+
+    #[tokio::test]
     async fn slash_completion_preserves_body_and_literal_tabs() {
         assert_eq!(compose(" hello", "i/con<Tab>").await, "/confetti hello\n");
         assert_eq!(compose("", "i  /fir<Tab>Hi").await, "  /fireworks Hi\n");

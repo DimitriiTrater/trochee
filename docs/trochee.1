@@ -82,6 +82,15 @@ to false in
 Insert a line break in Insert mode.
 .It Sy Ctrl-N , Ctrl-P
 Cycle through completions in Insert mode.
+.It Sy @
+In Insert mode, start a word with
+.Sy @
+to list members of the current room.
+Type the beginning of a display name or Matrix ID to filter the list.
+Tab and Shift-Tab cycle through matches.
+Continue typing to keep the selected mention.
+The draft uses Markdown link syntax, for example
+.Li "[Alice][@alice:example.org]" .
 .It Sy Esc
 Return to Normal mode.
 .El

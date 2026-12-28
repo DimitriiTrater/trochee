@@ -1281,6 +1281,9 @@ pub struct DisplayNameStore {
     by_ids: CompletionMap<OwnedUserId, (Option<String>, bool)>,
 
     by_names: CompletionMap<String, DisplayNameUsers>,
+
+    /// Redraws and Tab reuse the same matches until the query or membership changes.
+    mention_cache: Option<(String, Arc<Vec<String>>)>,
 }
 
 impl DisplayNameStore {
@@ -1323,6 +1326,7 @@ impl DisplayNameStore {
             return;
         }
 
+        self.mention_cache = None;
         let previous = self.by_ids.insert(user_id.to_owned(), (name, is_active));
 
         let Some((Some(name), was_active)) = previous else {
@@ -1365,28 +1369,48 @@ impl DisplayNameStore {
         Some(Cow::Owned(format!("{displayname} ({user_id})")))
     }
 
-    pub fn complete_mention(&self, prefix: &str) -> Vec<String> {
-        // spec says to mention with display name in anchor text
-        let mut users: BTreeSet<_> = self
-            .by_names
-            .complete(prefix.strip_prefix('@').unwrap_or(prefix))
-            .into_iter()
-            .flat_map(|name| {
-                let users = self.by_names.get(&name).unwrap();
-                users.active.iter().map(move |id| format!("[{name}][{}]", id))
+    pub fn complete_mention(&mut self, prefix: &str) -> Arc<Vec<String>> {
+        let prefix = prefix.strip_prefix('@').unwrap_or(prefix).to_lowercase();
+        if let Some((cached, names)) = &self.mention_cache &&
+            cached == &prefix
+        {
+            return names.clone();
+        }
+        let matches = |s: &str| {
+            let mut chars = s.chars().flat_map(char::to_lowercase);
+            prefix.chars().all(|c| chars.next() == Some(c))
+        };
+        // Walk in ID order so a member matching both fields appears only once.
+        let mut names = self
+            .by_ids
+            .iter()
+            .filter_map(|(id, (name, active))| {
+                if !active {
+                    return None;
+                }
+                let name = name.as_deref().filter(|name| !name.trim().is_empty());
+                if !matches(&id.as_str()[1..]) && !name.is_some_and(matches) {
+                    return None;
+                }
+                // A room display name is literal text inside the Markdown link.
+                let mut link = String::from("[");
+                for c in name.unwrap_or(id.as_str()).chars() {
+                    if matches!(c, '[' | ']' | '\\') {
+                        link.push('\\');
+                    }
+                    link.push(if c.is_control() { ' ' } else { c });
+                }
+                link.push_str("][");
+                link.push_str(id.as_str());
+                link.push(']');
+                Some(link)
             })
-            .collect();
-
-        users.extend(self.by_ids.complete(prefix).into_iter().map(|id| {
-            let name = self
-                .by_ids
-                .get(&id)
-                .and_then(|(name, _)| name.as_deref())
-                .unwrap_or(id.as_str());
-            format!("[{}][{}]", name, id)
-        }));
-
-        users.into_iter().collect()
+            .take(500)
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        let names = Arc::new(names);
+        self.mention_cache = Some((prefix, names.clone()));
+        names
     }
 }
 

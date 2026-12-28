@@ -1,10 +1,10 @@
-//! Live command names above the `:` prompt and slash commands above a draft.
+//! Live command and mention suggestions above the active input.
 use modalkit::actions::CommandBarAction;
 use modalkit_ratatui::textbox::TextBoxState;
 use ratatui::Frame;
 use ratatui::widgets::{Block, Borders, Clear};
 
-use crate::completions::{command_names, slash_prefix};
+use crate::completions::{command_names, mention_prefix, slash_prefix};
 use crate::message::slash_commands;
 use crate::prelude::*;
 
@@ -89,25 +89,84 @@ impl CommandMenu {
     }
 }
 
-// While cycling, the editor holds the initial prefix and the inserted command
-// already has a trailing space. The first typed character ends completion.
-pub fn slash_menu_prefix(editor: &mut TextBoxState<IambInfo>) -> Option<String> {
-    if let Some(list) = editor.get_completions() {
-        return list.prefix.starts_with('/').then_some(list.prefix);
-    }
-    slash_prefix(&editor.get(), &editor.get_cursor())
+enum ComposerMenu {
+    Slash(String),
+    Mentions(Arc<Vec<String>>),
 }
 
-pub fn draw_slash_menu(
+fn composer_menu(
+    editor: &mut TextBoxState<IambInfo>,
+    store: &mut ChatStore,
+) -> Option<ComposerMenu> {
+    // Keep the editor's snapshot while cycling, even if membership changes.
+    if let Some(list) = editor.get_completions() {
+        if list.prefix.starts_with('/') {
+            return Some(ComposerMenu::Slash(list.prefix));
+        }
+        return (list.prefix.starts_with('@') || list.prefix.starts_with("[@"))
+            .then_some(ComposerMenu::Mentions(list.candidates));
+    }
+    let text = editor.get();
+    let cursor = editor.get_cursor();
+    if let Some(prefix) = slash_prefix(&text, &cursor) {
+        return Some(ComposerMenu::Slash(prefix));
+    }
+    let (_, prefix) = mention_prefix(&text, &cursor)?;
+    let IambBufferId::Room(room, _, _) = editor.buffer().read().unwrap().id() else {
+        return None;
+    };
+    let names = store.rooms.get_mut(&room)?.display_names.complete_mention(&prefix);
+    (!names.is_empty()).then_some(ComposerMenu::Mentions(names))
+}
+
+pub fn composer_menu_active(editor: &mut TextBoxState<IambInfo>, store: &mut ChatStore) -> bool {
+    composer_menu(editor, store).is_some()
+}
+
+fn mention_label(candidate: &str, width: u16) -> Line<'_> {
+    // The composer inserts [name][@id:server]; keep the markup out of the menu.
+    let Some((name, id)) = candidate
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .and_then(|s| s.rsplit_once("]["))
+    else {
+        return Line::from(candidate);
+    };
+    if name == id || name.width() + id.width() + 1 > usize::from(width) {
+        return Line::from(id);
+    }
+    let name = if name.contains('\\') {
+        Cow::Owned(name.replace("\\[", "[").replace("\\]", "]").replace("\\\\", "\\"))
+    } else {
+        Cow::Borrowed(name)
+    };
+    Line::from(vec![
+        Span::styled(name, Style::default().add_modifier(StyleModifier::BOLD)),
+        Span::raw(" "),
+        Span::raw(id),
+    ])
+}
+
+pub fn draw_composer_menu(
     buf: &mut Buffer,
     area: Rect,
-    theme: &ThemeValues,
+    store: &mut ChatStore,
     editor: &mut TextBoxState<IambInfo>,
 ) {
-    let Some(prefix) = slash_menu_prefix(editor) else {
+    let Some(menu) = composer_menu(editor, store) else {
         return;
     };
+    let theme = &store.settings.theme;
     let selected = editor.get_completions().and_then(|list| list.selected);
+    let prefix = match menu {
+        ComposerMenu::Mentions(candidates) => {
+            let labels =
+                candidates.iter().map(|s| mention_label(s, area.width)).collect::<Vec<_>>();
+            draw_grid(buf, area, theme, "Mentions", &labels, selected);
+            return;
+        },
+        ComposerMenu::Slash(prefix) => prefix,
+    };
     let names = slash_commands(&prefix)
         .map(|(name, example)| {
             let mut line =

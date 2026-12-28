@@ -11,7 +11,7 @@ use crate::message::slash_commands;
 use crate::prelude::*;
 
 mod menu;
-pub use menu::{CommandMenu, draw_slash_menu, slash_menu_prefix};
+pub use menu::{CommandMenu, composer_menu_active, draw_composer_menu};
 
 mod parse {
     use nom::branch::alt;
@@ -759,6 +759,33 @@ fn slash_prefix(text: &EditRope, cursor: &Cursor) -> Option<String> {
     Some(prefix)
 }
 
+// Accept Unicode display names as well as Matrix IDs. Include email and URL
+// characters in the word so that an embedded @ never starts a mention.
+fn mention_prefix(text: &EditRope, cursor: &Cursor) -> Option<(Cursor, String)> {
+    let word = WordStyle::CharSet(|c| c.is_alphanumeric() || "@_-.=+:/%#".contains(c));
+    if cursor.x == 0 ||
+        text.get_char_at_cursor(cursor)
+            .is_some_and(|c| c.is_alphanumeric() || "@_-=+/%#]".contains(c))
+    {
+        return None;
+    }
+    let mut start = cursor.clone();
+    let prefix = text.get_prefix_word_mut(&mut start, &word)?.to_string();
+    if !prefix.starts_with('@') || prefix[1..].contains('@') {
+        return None;
+    }
+    if start.x > 0 {
+        let mut prev = start.clone();
+        prev.left(1);
+        match text.get_char_at_cursor(&prev) {
+            Some('[') => start = prev,
+            Some(c) if !c.is_whitespace() && !"({<,;\"'«“".contains(c) => return None,
+            _ => {},
+        }
+    }
+    Some((start, prefix))
+}
+
 /// Tab completion within the message bar.
 fn complete_msgbar(
     text: &EditRope,
@@ -776,6 +803,14 @@ fn complete_msgbar(
         return slash_commands(&prefix)
             .map(|(name, _)| format!("{name}{separator}"))
             .collect();
+    }
+    if let Some((start, prefix)) = mention_prefix(text, cursor) {
+        *cursor = start;
+        return store
+            .rooms
+            .get_mut(room_id)
+            .map(|info| info.display_names.complete_mention(&prefix).as_ref().clone())
+            .unwrap_or_default();
     }
     let id = text
         .get_prefix_word_mut(cursor, &MATRIX_ID_WORD)
@@ -826,13 +861,13 @@ fn complete_msgbar(
             return iter.collect();
         },
 
-        // Complete usernames for @ and empty strings.
-        Some('@') | None => {
+        // Explicit Ctrl-N on an empty word also offers room members.
+        None => {
             if has_bracket {
                 *cursor = bracket_cursor;
             }
 
-            info.display_names.complete_mention(&id)
+            info.display_names.complete_mention(&id).as_ref().clone()
         },
 
         // Unknown sigil.

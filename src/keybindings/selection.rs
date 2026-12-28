@@ -22,7 +22,7 @@ pub fn composer_command(
 ) -> EditResult<EditInfo, IambInfo> {
     match act {
         EditorAction::Complete(CompletionStyle::List(dir, _), CompletionType::Auto, display) => {
-            if crate::completions::slash_menu_prefix(editor).is_some() {
+            if crate::completions::composer_menu_active(editor, &mut store.application) {
                 // The live grid renders this list instead of modalkit's generic popup.
                 let complete = EditorAction::Complete(
                     CompletionStyle::List(*dir, false),
@@ -31,7 +31,7 @@ pub fn composer_command(
                 );
                 editor.editor_command(&complete, ctx, store)
             } else if matches!(display, CompletionDisplay::None) {
-                // Tab remains literal outside slash commands; Shift-Tab does nothing.
+                // Tab remains literal outside live menus; Shift-Tab does nothing.
                 if *dir == MoveDir1D::Previous {
                     return Ok(None);
                 }
