@@ -62,6 +62,11 @@ pub fn default_theme() -> Theme {
             },
         },
         cmdbar: ThemeCommandBar {
+            completions: Stylable {
+                color: Some(Color::Rgb(0xc0, 0xc6, 0xd2)),
+                background: Some(Color::Rgb(0x3e, 0x44, 0x51)),
+                ..Default::default()
+            },
             error: Stylable::fg(Color::Red),
             ..Default::default()
         },

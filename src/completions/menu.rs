@@ -1,10 +1,14 @@
 //! Live command names above the `:` prompt. The command bar owns all editing.
 use modalkit::actions::CommandBarAction;
 use ratatui::Frame;
-use ratatui::widgets::{Block, Borders, Clear};
+use ratatui::widgets::Clear;
 
 use crate::completions::command_names;
 use crate::prelude::*;
+
+const MAX_ROWS: usize = 10;
+const COLUMN_GAP: usize = 3;
+const MAX_STRIDE: usize = 34;
 
 #[derive(Default)]
 pub struct CommandMenu {
@@ -43,70 +47,55 @@ impl CommandMenu {
     }
 
     pub fn draw(&self, frame: &mut Frame, area: Rect, store: &mut ProgramStore) {
-        if area.width < 3 || area.height < 3 {
+        if area.width == 0 || area.height < 2 {
             return;
         }
         let Some(input) = Self::input(store) else {
             return;
         };
         let prefix = self.cycling.as_deref().unwrap_or(&input);
-        let names = command_names(prefix, &store.application);
+        let mut names = command_names(prefix, &store.application);
         if names.is_empty() {
             return;
         }
 
-        let theme = &store.application.settings.theme;
-        let width = usize::from(area.width);
-        let mut lines = vec![Line::default()];
-        let mut used = 0;
-        let mut selected_row = 0;
-        for name in &names {
-            let size = name.width() + 2;
-            if used > 0 && used + size > width {
-                lines.push(Line::default());
-                used = 0;
+        let selected = names.iter().position(|name| name == &input);
+        // Show alias targets when filtering, without changing column widths on Tab.
+        if !prefix.is_empty() {
+            for name in &mut names {
+                if let Ok(cmd) = store.application.cmds.get(name) &&
+                    cmd.name != *name
+                {
+                    name.push_str(" → ");
+                    name.push_str(&cmd.name);
+                }
             }
-            let style = if name == &input {
-                selected_row = lines.len() - 1;
-                theme.completion.selected.add_modifier(StyleModifier::BOLD)
-            } else {
-                theme.cmdbar.completions
-            };
-            lines
-                .last_mut()
-                .unwrap()
-                .push_span(Span::styled(format!(" {name} "), style));
-            used += size;
         }
 
-        // Leave the command line and any call banner untouched. A short terminal
-        // follows the current Tab selection instead of truncating the last page.
-        let rows = lines.len().min(usize::from(area.height - 2));
-        let first = (selected_row / rows * rows).min(lines.len() - rows);
-        let height = rows as u16 + 1;
-        let rect = Rect::new(area.x, area.bottom() - 1 - height, area.width, height);
-        let title = match store.application.cmds.get(&input) {
-            Ok(cmd) if cmd.name != input => {
-                format!(" Commands · {} · {input} → {} ", names.len(), cmd.name)
-            },
-            _ => format!(" Commands · {} ", names.len()),
-        };
-        let show_keys = title.width() + 20 <= width;
-        let mut block = Block::default()
-            .borders(Borders::TOP)
-            .border_style(theme.windows.border_focused)
-            .title(title);
-        if show_keys {
-            block = block.title(Line::from(" Tab / Shift-Tab ").right_aligned());
-        }
+        // Fill down each column in Tab order, keeping the prompt on the last row.
+        let rows = names.len().min(MAX_ROWS).min(usize::from(area.height - 1));
+        let columns = names.len().div_ceil(rows);
+        let width = usize::from(area.width);
+        let longest = names.iter().map(|s| s.width()).max().unwrap();
+        let visible = columns.min((width / (longest + COLUMN_GAP)).max(1));
+        let stride = (width / visible).min(MAX_STRIDE.max(longest + COLUMN_GAP));
+        let page = selected.unwrap_or(0) / (rows * visible);
+        let first_column = (page * visible).min(columns - visible);
+        let first = first_column * rows;
+        let rect = Rect::new(area.x, area.bottom() - 1 - rows as u16, area.width, rows as u16);
+        let theme = &store.application.settings.theme;
         frame.render_widget(Clear, rect);
-        frame.render_widget(
-            Paragraph::new(lines)
-                .style(theme.cmdbar.default)
-                .block(block)
-                .scroll((first as u16, 0)),
-            rect,
-        );
+        let buf = frame.buffer_mut();
+        buf.set_style(rect, theme.cmdbar.completions);
+        for (i, name) in names.iter().skip(first).take(visible * rows).enumerate() {
+            let x = rect.x + (i / rows * stride) as u16;
+            let y = rect.y + (i % rows) as u16;
+            buf.set_stringn(x, y, name, stride, theme.cmdbar.completions);
+            if selected == Some(first + i) {
+                let cell = Rect::new(x, y, stride as u16, 1);
+                buf.set_style(cell, theme.completion.selected.add_modifier(StyleModifier::BOLD));
+            }
+        }
     }
 }
 
@@ -120,6 +109,34 @@ mod tests {
     use crate::completions::IambCompleter;
     use crate::keybindings::setup_keybindings;
     use crate::tests::mock_store;
+
+    #[tokio::test]
+    async fn menu_aligns_columns_above_the_prompt() {
+        let mut store = mock_store().await;
+        let names = command_names("", &store.application);
+        let mut terminal = Terminal::new(TestBackend::new(209, 24)).unwrap();
+        terminal
+            .draw(|f| {
+                f.render_widget(Paragraph::new("chat"), Rect::new(0, 12, 209, 1));
+                f.render_widget(Paragraph::new(":"), Rect::new(0, 23, 209, 1));
+                CommandMenu::default().draw(f, f.area(), &mut store);
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let row = |y| -> String { (0..209).map(|x| buf[(x, y)].symbol()).collect() };
+        assert_eq!(row(12).trim(), "chat");
+        assert_eq!(row(23).trim(), ":");
+        assert_ne!(buf[(208, 13)].bg, buf[(208, 23)].bg);
+        let top = row(13);
+        let stride = top.len() - top[names[0].len()..].trim_start().len();
+        for y in 0..10 {
+            let line = row(13 + y);
+            for (col, name) in names.iter().skip(y as usize).step_by(10).enumerate() {
+                assert!(line[col * stride..].starts_with(name), "{name} missing from {line}");
+            }
+            assert_eq!(buf[(208, 13 + y)].bg, buf[(0, 13)].bg);
+        }
+    }
 
     #[tokio::test]
     async fn command_bar_filters_and_cycles_without_editing_on_draw() {
@@ -169,12 +186,13 @@ mod tests {
                 .unwrap();
             assert!(terminal.backend().cursor_visible());
             assert_eq!(bar.get_text(), original);
+            let cells = terminal.backend().buffer().content();
             let text: String =
-                terminal.backend().buffer().content().iter().map(|c| c.symbol()).collect();
+                cells[..cells.len() - width as usize].iter().map(|c| c.symbol()).collect();
             (text, original.trim_end_matches('\n').to_owned())
         };
 
-        let (all, input) = type_keys(":", 80, 24);
+        let (all, input) = type_keys(":", 209, 24);
         assert!(input.is_empty());
         for name in ["buffers", "chats", "mychats", "vsplit", "welcome"] {
             assert!(all.contains(name), "{name} missing from {all}");
@@ -187,14 +205,14 @@ mod tests {
         assert!(cycling.contains("invites"));
         assert_eq!(type_keys("<Tab>", 80, 24).1, "invites");
         assert_eq!(type_keys("<S-Tab>", 80, 24).1, "invite");
-        assert!(!type_keys(" ", 80, 24).0.contains("Commands"));
+        assert!(type_keys(" ", 80, 24).0.trim().is_empty());
         assert!(type_keys("<BS>", 80, 24).0.contains("invites"));
-        assert!(!type_keys("<Esc>", 80, 24).0.contains("Commands"));
-        assert!(!type_keys("/", 80, 24).0.contains("Commands"));
+        assert!(type_keys("<Esc>", 80, 24).0.trim().is_empty());
+        assert!(type_keys("/", 80, 24).0.trim().is_empty());
         let (alias, _) = type_keys("<Esc>:mychats", 80, 24);
         assert!(alias.contains("mychats → chats"));
         let (last_page, input) = type_keys("<Esc>:<S-Tab>", 24, 5);
         assert!(!input.is_empty());
-        assert!(last_page[..last_page.len() - 24].contains(&input));
+        assert!(last_page.split_whitespace().any(|name| name == input));
     }
 }
